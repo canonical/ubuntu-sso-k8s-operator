@@ -14,8 +14,8 @@ PRESHARED_TOKEN_SECRET_LABEL = "token"
 SECRET_ID_KEY = "secret-id"
 
 # Application constants
-UBUNTUSSO_SERVER_HTTP_PORT = 8000
-# UBUNTUSSO_METRICS_HTTP_PORT = 2112
+UBUNTU_SSO_SERVER_HTTP_PORT = 8000
+# UBUNTU_SSO_METRICS_HTTP_PORT = 2112
 # CA_BUNDLE_FILE = Path("/etc/ssl/certs/ca-certificates.crt")
 # PRIVATE_KEY_DIR = Path("/etc/ssl/private")
 # LOCAL_CA_CERTS_DIR = Path("/usr/local/share/ca-certificates")
@@ -28,7 +28,7 @@ UBUNTUSSO_SERVER_HTTP_PORT = 8000
 # GRAFANA_INTEGRATION_NAME = "grafana-dashboard"
 # LOGGING_INTEGRATION_NAME = "logging"
 # METRIC_INTEGRATION_NAME = "metrics-endpoint"
-# UBUNTUSSO_INTEGRATION_NAME = "ubuntusso"
+# UBUNTU_SSO_INTEGRATION_NAME = "ubuntu-sso"
 # CERTIFICATES_INTEGRATION_NAME = "certificates"
 # CERTIFICATES_TRANSFER_INTEGRATION_NAME = "send-ca-cert"
 # PEER_INTEGRATION_NAME = "peer"
