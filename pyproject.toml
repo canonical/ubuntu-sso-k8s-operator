@@ -1,4 +1,4 @@
-# Copyright 2023 Canonical Ltd.
+# Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
 # Testing tools configuration
@@ -26,7 +26,7 @@ profile = "black"
 # Default settings: https://docs.astral.sh/ruff/configuration/
 # Settings: https://docs.astral.sh/ruff/settings/
 line-length = 99
-include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py", "lib/charms/openfga_k8s/**/*.py"]
+include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py"]
 extend-exclude = ["__pycache__", "*.egg_info"]
 target-version = "py312"
 preview = true
@@ -69,8 +69,6 @@ convention = "google"
 [tool.mypy]
 pretty = true
 mypy_path = "./src:./lib/"
-# Exclude non-openfga libraries
-exclude = 'lib/charms/((?!openfga_k8s).)'
 follow_imports = "silent"
 warn_redundant_casts = true
 warn_unused_configs = true
