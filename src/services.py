@@ -8,9 +8,9 @@ from ops import Container, ModelError, Unit
 from ops.pebble import Layer, LayerDict
 
 from constants import (
+    UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
     WORKLOAD_SERVICE,
-    UBUNTU_SSO_SERVER_HTTP_PORT,
 )
 from env_vars import DEFAULT_CONTAINER_ENV, EnvVarConvertible
 from exceptions import PebbleServiceError
@@ -19,13 +19,29 @@ logger = logging.getLogger(__name__)
 
 PEBBLE_LAYER_DICT = {
     "summary": "pebble layer",
-    "description": "entrypoint for ubuntu-sso-web service",
+    "description": "pebble layer for ubuntu sso",
     "services": {
         WORKLOAD_SERVICE: {
             "override": "replace",
             "summary": "ubuntu-sso service",
-            "command": "/app/env/bin/talisker.gunicorn django_project.wsgi:application --workers=2 --bind=0.0.0.0:8000 --access-logfile=- --error-logfile=-",
+            "command": (
+                "/app/env/bin/talisker.gunicorn django_project.wsgi:application "
+                "--workers=2 "
+                f"--bind=0.0.0.0:{UBUNTU_SSO_SERVER_HTTP_PORT} "
+                "--access-logfile=- "
+                "--error-logfile=-"
+            ),
             "startup": "disabled",
+        }
+    },
+    "checks": {
+        "http-check": {
+            "override": "replace",
+            "period": "1m",
+            "level": "alive",
+            "http": {
+                "url": f"http://127.0.0.1:{UBUNTU_SSO_SERVER_HTTP_PORT}/_status/ping",
+            },
         }
     },
 }
@@ -35,28 +51,8 @@ class WorkloadService:
     """Workload service abstraction running in a Juju unit."""
 
     def __init__(self, unit: Unit) -> None:
-        # self._version = ""
-
         self._unit: Unit = unit
         self._container: Container = unit.get_container(WORKLOAD_CONTAINER)
-
-    # @property
-    # def version(self) -> str:
-    #     self._version = self._cli.get_ubuntu_sso_service_version() or ""
-    #     return self._version
-
-    # @version.setter
-    # def version(self, version: str) -> None:
-    #     if not version:
-    #         return
-
-    #     try:
-    #         self._unit.set_workload_version(version)
-    #     except Exception as e:
-    #         logger.error("Failed to set workload version: %s", e)
-    #         return
-
-    #     self._version = version
 
     @property
     def is_running(self) -> bool:
@@ -79,10 +75,8 @@ class PebbleService:
         self._container = unit.get_container(WORKLOAD_CONTAINER)
         self._layer_dict: LayerDict = PEBBLE_LAYER_DICT
 
-    def _restart_service(self, restart: bool = False) -> None:
-        if restart:
-            self._container.restart(WORKLOAD_SERVICE)
-        elif not self._container.get_service(WORKLOAD_SERVICE).is_running():
+    def _restart_service(self) -> None:
+        if not self._container.get_service(WORKLOAD_SERVICE).is_running():
             self._container.start(WORKLOAD_SERVICE)
         else:
             self._container.replan()

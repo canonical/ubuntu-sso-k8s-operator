@@ -1,4 +1,4 @@
-# Copyright 2025 Canonical Ltd.
+# Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
 
@@ -8,7 +8,3 @@ class CharmError(Exception):
 
 class PebbleServiceError(CharmError):
     """Error for pebble related operations."""
-
-
-class MigrationError(CharmError):
-    """Error for migration plan."""
