@@ -1,0 +1,129 @@
+{#
+  Django settings template rendered by the charm.
+#}
+
+import base64
+import os
+
+{# --- Derived helpers ----------------------------------------------------- #}
+{% set port = 8000 %}
+
+{# --- Process environment ------------------------------------------------- #}
+{#os.environ["SSO_HOST_DIR"] = "{{ hostdir }}"#}
+{#os.environ.setdefault("SSO_LOGS_DIR", "{{ logs_dir }}")#}
+{#os.environ.setdefault("SSO_ROOT_URL", "https://{{ hostname }}")#}
+
+{# Import base settings then override below #}
+from django_project.settings_base import *
+
+{# --- Django / service identity ------------------------------------------ #}
+ALLOWED_HOSTS = [
+    "{{ hostname }}",
+    "{{ hostname | replace('ubuntu.com', 'launchpad.net') }}",
+]
+
+API_HOST = "http://localhost:{{ port }}"
+SECRET_KEY = "{{ secret_key }}"
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTOCOL", "https")
+
+{# --- CAPTCHA ------------------------------------------------------------ #}
+CAPTCHA_PRIVATE_KEY = "{{ captcha_private_key }}"
+CAPTCHA_PUBLIC_KEY = "{{ captcha_public_key }}"
+{%- if http_captcha_proxy %}
+CAPTCHA_PROXIES["http"] = "{{ http_captcha_proxy }}"
+{%- endif %}
+{%- if https_captcha_proxy %}
+CAPTCHA_PROXIES["https"] = "{{ https_captcha_proxy }}"
+{%- endif %}
+
+{# --- Static assets ------------------------------------------------------ #}
+COMBINE = {{ combine }}
+
+{# --- Cryptography ------------------------------------------------------- #}
+{%- if crypto_sso_private_key %}
+_crypto_sso_raw = base64.b64decode("""{{ crypto_sso_private_key }}""")
+# Try/except is temporary while we transition to devportal.macaroons.crypto,
+# once that's deployed we can remove the except and Crypto and RSA.
+# crypto from identityprovider imported first because we prefer that if both
+# are available.
+try:
+    # importing this here because it should happen in the project's context,
+    # not in the charm's one
+    from identityprovider import crypto
+    CRYPTO_SSO_PRIVKEY = crypto.parse_private_key(_crypto_sso_raw)
+except ImportError:
+    from Crypto.PublicKey import RSA
+    CRYPTO_SSO_PRIVKEY = RSA.importKey(_crypto_sso_raw)
+{%- endif %}
+
+{# --- Database ----------------------------------------------------------- #}
+DATABASES["default"]["HOST"] = "{{ db_host }}"
+DATABASES["default"]["PORT"] = "{{ db_port }}"
+DATABASES["default"]["NAME"] = "{{ db_name }}"
+DATABASES["default"]["USER"] = "{{ db_user }}"
+DATABASES["default"]["PASSWORD"] = "{{ db_password }}"
+
+{# --- Email -------------------------------------------------------------- #}
+EMAIL_RELAY = "{{ email_hostport }}"
+EMAIL_HOST = "{{ email_host }}"
+EMAIL_HOST_USER = "{{ email_user }}"
+EMAIL_HOST_PASSWORD = "{{ email_password }}"
+EMAIL_PORT = {{ email_port }}
+EMAIL_USE_TLS = {{ email_use_tls }}
+EMAIL_WHITELIST_REGEXP_LIST = {{ email_whitelist_regexp_list }}
+{%- if noreply_from_address %}
+NOREPLY_FROM_ADDRESS = "{{ noreply_from_address }}"
+{%- endif %}
+
+{# --- Trust roots / embedded CA material -------------------------------- #}
+EMBEDDED_TRUST_ROOT = "{{ embedded_trust_root }}"
+
+{# --- Analytics / tracking ---------------------------------------------- #}
+GOOGLE_ANALYTICS_ID = "{{ google_analytics_id }}"
+GOOGLE_TAG_MANAGER_ID = "{{ google_tag_manager_id }}"
+
+{# --- External services -------------------------------------------------- #}
+GPGSERVICE_ENDPOINT = "{{ gpgservice_endpoint }}"
+GPGSERVICE_TIMEOUT = {{ gpgservice_timeout }}
+
+{# --- Bot protection / honeypot ----------------------------------------- #}
+{%- if honeypot_field_name %}
+HONEYPOT_FIELD_NAME = "{{ honeypot_field_name }}"
+{%- endif %}
+
+{# --- Launchpad API / OpenID -------------------------------------------- #}
+LP_API_URL = "{{ lp_api_url }}"
+LP_API_CONSUMER_KEY = "{{ lp_api_consumer_key }}"
+LP_API_TOKEN = "{{ lp_api_token }}"
+LP_API_TOKEN_SECRET = "{{ lp_api_token_secret }}"
+
+OPENID_LAUNCHPAD_STAFF_TEAMS = {{ openid_launchpad_staff_teams }}
+OPENID_LAUNCHPAD_TEAMS_MAPPING = {{ openid_launchpad_teams_mapping }}
+{%- if openid_token_limit %}
+OPENID_TOKEN_LIMIT = {{ openid_token_limit }}
+{%- endif %}
+{%- if openid_token_ttl %}
+OPENID_TOKEN_TTL = {{ openid_token_ttl }}
+{%- endif %}
+
+{# --- SAML --------------------------------------------------------------- #}
+{%- if saml_remotes %}
+SAML2IDP_REMOTES = {{ saml_remotes }}
+{%- endif %}
+
+{%- if google_saml_key and google_saml_cert %}
+SAML2IDP_CONFIG["certificate_file"] = "{{ google_saml_cert_path }}"
+SAML2IDP_CONFIG["private_key_file"] = "{{ google_saml_key_path }}"
+{%- endif %}
+
+{# --- Throttling / abuse prevention ------------------------------------- #}
+THROTTLE_WHITELIST_EMAIL_REGEXP_LIST = {{ throttle_whitelist_email_regexp_list }}
+
+{# --- Two-factor authentication policy ---------------------------------- #}
+TWOFACTOR_FAILURE_NOTIFICATION_EMAILS = {{ twofactor_failure_notification_emails }}
+TWOFACTOR_FAILURE_NOTIFICATION_TEAMS = {{ twofactor_failure_notification_teams }}
+TWOFACTOR_MANDATORY_TEAMS = {{ twofactor_mandatory_teams }}
+TWOFACTOR_SERVICE_IDENT = "{{ twofactor_service_identifier }}"
+
+{# --- Admin / audit ------------------------------------------------------- #}
+ADMINAUDIT_EMAILS_RECIPIENTS = {{ adminaudit_emails_recipients }}

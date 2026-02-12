@@ -1,3 +1,4 @@
 cosl >= 0.0.26
+Jinja2==3.1.6
 ops == 3.5.0
 pydantic ~= 2.0

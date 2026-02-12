@@ -7,7 +7,9 @@ from collections import ChainMap
 from ops import Container, ModelError, Unit
 from ops.pebble import Layer, LayerDict
 
+from configs import ConfigFile
 from constants import (
+    CONFIG_FILE_PATH,
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
     WORKLOAD_SERVICE,
@@ -75,17 +77,16 @@ class PebbleService:
         self._container = unit.get_container(WORKLOAD_CONTAINER)
         self._layer_dict: LayerDict = PEBBLE_LAYER_DICT
 
-    def _restart_service(self) -> None:
-        if not self._container.get_service(WORKLOAD_SERVICE).is_running():
-            self._container.start(WORKLOAD_SERVICE)
-        else:
-            self._container.replan()
-
-    def plan(self, layer: Layer) -> None:
+    def plan(self, layer: Layer, config_file: ConfigFile) -> None:
         self._container.add_layer(WORKLOAD_SERVICE, layer, combine=True)
 
+        current_config_file = ConfigFile.from_workload_container(self._container)
         try:
-            self._restart_service()
+            if config_file != current_config_file:
+                self._container.push(CONFIG_FILE_PATH, config_file.content, make_dirs=True)
+                self._container.restart(WORKLOAD_SERVICE)
+            else:
+                self._container.replan()
         except Exception as e:
             raise PebbleServiceError(f"Pebble failed to restart the workload service. Error: {e}")
 
