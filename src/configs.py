@@ -1,10 +1,10 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
-import hashlib
 import logging
 import secrets
 from collections import ChainMap
+from dataclasses import dataclass
 from typing import Any, Mapping, Protocol, TypeAlias
 
 from jinja2 import Template
@@ -27,11 +27,11 @@ class ServiceConfigSource(Protocol):
         pass
 
 
+@dataclass(frozen=True)
 class ConfigFile:
     """An abstraction of the workload service configuration file."""
 
-    def __init__(self, content: str) -> None:
-        self.content = content
+    content: str
 
     @classmethod
     def from_sources(cls, *service_config_sources: ServiceConfigSource) -> Self:
@@ -50,15 +50,6 @@ class ConfigFile:
                 return cls(config_file.read())
         except PathError:
             return cls("")
-
-    def __eq__(self, other: Any) -> bool:
-        if not isinstance(other, ConfigFile):
-            return NotImplemented
-
-        return self.content == other.content
-
-    def __hash__(self) -> int:
-        return int(hashlib.md5(self.content.encode()).hexdigest(), 16)
 
 
 class CharmConfig:
