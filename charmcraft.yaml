@@ -1,7 +1,7 @@
 # This file configures Charmcraft.
 # See https://canonical-charmcraft.readthedocs-hosted.com/en/stable/reference/files/charmcraft-yaml-file/# for guidance.
 
-name: ubuntu-sso-k8s-operator
+name: ubuntu-sso
 type: charm
 title: Ubuntu SSO
 summary: |
@@ -15,7 +15,6 @@ description: |
 
 assumes:
   - juju >= 3.6
-  - k8s-api
 
 peers:
   peer:
@@ -31,15 +30,187 @@ resources:
     description: OCI image for Ubuntu SSO
     upstream-source: ghcr.io/canonical/ubuntu-sso:0.1.0
 
+requires:
+  database:
+    interface: postgresql_client
+    limit: 1
+    optional: false
+
 config:
   options:
-    log-level:
+    secret_key:
+      type: secret
       description: |
-        Configures the log level of gunicorn.
-
-        Acceptable values are: "info", "debug", "warning", "error" and "critical"
-      default: "info"
+        The Juju secret ID (URI) containing the Django secret key.
+    captcha_private_key:
+      type: secret
+      description: The Juju secret ID (URI) containing the reCAPTCHA secret key.
+    captcha_public_key:
       type: string
+      description: The reCAPTCHA public key.
+    http_captcha_proxy:
+      type: string
+      default: ""
+      description: HTTP proxy for reCAPTCHA requests.
+    https_captcha_proxy:
+      type: string
+      default: ""
+      description: HTTPS proxy for the reCAPTCHA requests.
+    combine:
+      type: boolean
+      default: True
+      description: Use combo loading for static assets.
+    crypto_private_key:
+        type: secret
+        description: The Juju secret ID (URI) containing the private key to decrypt macaroons caveat secret.
+    email_hostport:
+      type: string
+      default: localhost:25
+      description: The SMTP relay in "host:port" format.
+    email_host:
+      type: string
+      default: localhost
+      description: The SMTP server host.
+    email_port:
+      type: int
+      default: 25
+      description: The SMTP server port.
+    email_user:
+        type: string
+        default: ""
+        description: The SMTP auth username.
+    email_password:
+        type: secret
+        default: ""
+        description: The Juju secret ID (URI) containing the SMTP auth password.
+    email_use_tls:
+        type: boolean
+        default: False
+        description: Whether to use TLS for the SMTP connection.
+    email_whitelist_regexp_list:
+        type: string
+        default: "[]"
+        description: Python list of regex patterns controlling which email addresses are allowed/treated specially, e.g. '[".*@example.com", ".*@example.org"]'.
+        content_type: python
+    noreply_from_address:
+      type: string
+      default: "noreply@ubuntu.com"
+      description: The sender email address for SSO-originated emails (password resets, email validation, etc).
+    embedded_trust_root:
+      type: string
+      default: ""
+      description: Used as a feature flag to enable "embedded mode" to render templates.
+    google_analytics_id:
+      type: string
+      default: ""
+      description: The Google Analytics ID.
+    google_tag_manager_id:
+      type: string
+      default: ""
+      description: The Google Tag Manager container ID.
+    gpgservice_endpoint:
+      type: string
+      default: ""
+      description: The external URL of the GPG service endpoint.
+    gpgservice_timeout:
+      type: float
+      default: 5.0
+      description: The timeout (seconds) for calls to the GPG service.
+    lp_api_url:
+      type: string
+      default: ""
+      description: The Launchpad API base URL including version.
+    lp_api_consumer_key:
+      type: secret
+      default: ""
+      description: |
+        The Juju secret ID (URI) containing the OAuth1.0a consumer key for Launchpad API.
+        Used with lp_api_token and lp_api_token_secret to authenticate with the Launchpad API.
+    lp_api_token:
+      type: secret
+      default: ""
+      description: The Juju secret ID (URI) containing the OAuth1.0a token for Launchpad API.
+    lp_api_token_secret:
+      type: secret
+      default: ""
+      description: The Juju secret ID (URI) containing the OAuth1.0a token secret for Launchpad API.
+    honeypot_field_name:
+      type: string
+      default: ""
+      description: Override the name of the honeypot middleware field to catch bots.
+    openid_launchpad_staff_teams:
+      type: string
+      default: "[]"
+      description: Python list controlling which Launchpad teams are treated as Django staff.
+      content_type: python
+    openid_launchpad_teams_mapping:
+      type: string
+      default: "{}"
+      description: Python list mapping Launchpad teams to Django groups for permissions.
+      content_type: python
+    openid_token_limit:
+      type: int
+      default: 10
+      description: Max number of OpenID tokens allowed in a user session.
+    openid_token_ttl:
+      type: int
+      default: 86400
+      description: Expiry (seconds) for OpenID tokens in a user session.
+    saml_remotes:
+      type: string
+      default: ""
+      description: >
+        Python dict describing the remote SAML Identity Providers (IdPs), keyed by a short name for the IdP. The dict should be of the form
+        {
+            'salesforce': {
+                 'saml_url': 'https://saml.example.com
+                 'links': [],
+                 'email_pattern': '',
+                 'acs_domain': 'example.com',
+                 'attributes': {},
+                 'acs_name': 'ExampleSaml',
+                 'processor': 'example.processor',
+                 'acs_url': 'https://login.example.com',
+             },
+        }
+      content_type: python
+    google_saml_cert:
+      type: secret
+      default: ""
+      description: The Juju secret ID (URI) containing the private key for Google SAML (base64 encoded)
+    google_saml_key:
+      type: secret
+      default: ""
+      description: The Juju secret ID (URI) containing the public Key for the Google SAML (base64 encoded)
+    throttle_whitelist_email_regexp_list:
+      type: string
+      default: "[]"
+      description: Python list of email addresses exempted from throttling.
+      content_type: python
+    twofactor_failure_notification_emails:
+      type: string
+      default: "[]"
+      description: Python list of email addresses to notify on two-factor authentication failures.
+      content_type: python
+    twofactor_failure_notification_teams:
+      type: string
+      default: "[]"
+      description: Python list of Launchpad teams to notify on two-factor authentication failures.
+      content_type: python
+    twofactor_mandatory_teams:
+      type: string
+      default: "[]"
+      description: Python list of Launchpad teams for which two-factor authentication is mandatory.
+      content_type: python
+    twofactor_service_identifier:
+      type: string
+      default: "UbuntuSSO"
+      description: Service identifier string in the two-factor flows.
+    adminaudit_emails_recipients:
+      type: string
+      default: "[]"
+      description: Python list of recipients for admin audit emails.
+      content_type: python
     cpu:
       description: |
         K8s cpu resource limit, e.g. "1" or "500m". Default is unset (no limit). This value is used
