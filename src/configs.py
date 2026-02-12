@@ -77,8 +77,8 @@ class CharmConfig:
             "embedded_trust_root": self._config["embedded_trust_root"],
             "google_analytics_id": self._config["google_analytics_id"],
             "google_tag_manager_id": self._config["google_tag_manager_id"],
-            "gpgservice_endpoint": self._config["gpgservice_endpoint"],
-            "gpgservice_timeout": self._config["gpgservice_timeout"],
+            "gpg_service_endpoint": self._config["gpg_service_endpoint"],
+            "gpg_service_timeout": self._config["gpg_service_timeout"],
             "lp_api_url": self._config["lp_api_url"],
             "lp_api_consumer_key": self._config["lp_api_consumer_key"],
             "lp_api_token": self._config["lp_api_token"],
@@ -102,7 +102,7 @@ class CharmConfig:
             "throttle_whitelist_email_regexp_list": self._config[
                 "throttle_whitelist_email_regexp_list"
             ],
-            "adminaudit_emails_recipients": self._config["adminaudit_emails_recipients"],
+            "admin_audit_emails_recipients": self._config["admin_audit_emails_recipients"],
         }
 
 

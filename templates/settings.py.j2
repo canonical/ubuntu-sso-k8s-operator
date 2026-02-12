@@ -83,8 +83,8 @@ GOOGLE_ANALYTICS_ID = "{{ google_analytics_id }}"
 GOOGLE_TAG_MANAGER_ID = "{{ google_tag_manager_id }}"
 
 {# --- External services -------------------------------------------------- #}
-GPGSERVICE_ENDPOINT = "{{ gpgservice_endpoint }}"
-GPGSERVICE_TIMEOUT = {{ gpgservice_timeout }}
+GPGSERVICE_ENDPOINT = "{{ gpg_service_endpoint }}"
+GPGSERVICE_TIMEOUT = {{ gpg_service_timeout }}
 
 {# --- Bot protection / honeypot ----------------------------------------- #}
 {%- if honeypot_field_name %}
@@ -126,4 +126,4 @@ TWOFACTOR_MANDATORY_TEAMS = {{ twofactor_mandatory_teams }}
 TWOFACTOR_SERVICE_IDENT = "{{ twofactor_service_identifier }}"
 
 {# --- Admin / audit ------------------------------------------------------- #}
-ADMINAUDIT_EMAILS_RECIPIENTS = {{ adminaudit_emails_recipients }}
+ADMINAUDIT_EMAILS_RECIPIENTS = {{ admin_audit_emails_recipients }}

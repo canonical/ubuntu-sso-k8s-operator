@@ -104,11 +104,11 @@ config:
       type: string
       default: ""
       description: The Google Tag Manager container ID.
-    gpgservice_endpoint:
+    gpg_service_endpoint:
       type: string
       default: ""
       description: The external URL of the GPG service endpoint.
-    gpgservice_timeout:
+    gpg_service_timeout:
       type: float
       default: 5.0
       description: The timeout (seconds) for calls to the GPG service.
@@ -202,7 +202,7 @@ config:
       type: string
       default: "UbuntuSSO"
       description: Service identifier string in the two-factor flows.
-    adminaudit_emails_recipients:
+    admin_audit_emails_recipients:
       type: string
       default: "[]"
       description: Python list of recipients for admin audit emails.
