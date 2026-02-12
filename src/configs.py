@@ -3,15 +3,17 @@
 
 import hashlib
 import logging
+import secrets
 from collections import ChainMap
 from typing import Any, Mapping, Protocol, TypeAlias
 
 from jinja2 import Template
-from ops import ConfigData, Container
+from ops import ConfigData, Container, Model
 from ops.pebble import PathError
 from typing_extensions import Self
 
 from constants import CONFIG_FILE_PATH
+from secret import Secrets
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +69,6 @@ class CharmConfig:
 
     def to_service_configs(self) -> ServiceConfigs:
         return {
-            "secret_key": self._config.get("secret_key", ""),
             "captcha_private_key": self._config.get("captcha_private_key", ""),
             "captcha_public_key": self._config.get("captcha_public_key", ""),
             "http_captcha_proxy": self._config["http_captcha_proxy"],
@@ -111,4 +112,29 @@ class CharmConfig:
                 "throttle_whitelist_email_regexp_list"
             ],
             "adminaudit_emails_recipients": self._config["adminaudit_emails_recipients"],
+        }
+
+
+class DjangoSecretKey(Secrets):
+    LABEL = "django_secret_key"
+    CONTENT_KEY = "secret"
+
+    def __init__(self, model: Model) -> None:
+        super().__init__(model, labels=(self.LABEL,), content_keys=(self.CONTENT_KEY,))
+
+    def create(self) -> None:
+        if not self._model.unit.is_leader():
+            return
+
+        if not self[self.LABEL]:
+            self[self.LABEL] = {self.CONTENT_KEY: secrets.token_urlsafe(32)}
+
+    def to_service_configs(self) -> ServiceConfigs:
+        if not (content := self[self.LABEL]):
+            return {
+                "secret_key": "",
+            }
+
+        return {
+            "secret_key": content.get(self.CONTENT_KEY, ""),
         }

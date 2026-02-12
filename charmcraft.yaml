@@ -38,10 +38,6 @@ requires:
 
 config:
   options:
-    secret_key:
-      type: secret
-      description: |
-        The Juju secret ID (URI) containing the Django secret key.
     captcha_private_key:
       type: secret
       description: The Juju secret ID (URI) containing the reCAPTCHA secret key.
