@@ -7,6 +7,7 @@ from pathlib import PurePath
 DATABASE_NAME = "identityprovider"
 WORKLOAD_CONTAINER = "ubuntu-sso"
 WORKLOAD_SERVICE = "sso"
+PEBBLE_CHECK_NAME = "liveness"
 
 # Application constants
 UBUNTU_SSO_SERVER_HTTP_PORT = 8000

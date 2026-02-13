@@ -13,6 +13,7 @@ from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseRequires,
 )
 from ops import (
+    CollectStatusEvent,
     ConfigChangedEvent,
     HookEvent,
     LeaderElectedEvent,
@@ -25,23 +26,35 @@ from ops.main import main
 from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
 
-from configs import CharmConfig, ConfigFile
+from configs import CharmConfig, ConfigFile, DjangoSecretKey, JujuSecretResolver
 from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
+    PEER_INTEGRATION_NAME,
     WORKLOAD_CONTAINER,
 )
 from exceptions import PebbleServiceError
 from integrations import DatabaseConfig
 from services import PebbleService, WorkloadService
-from utils import container_connectivity
+from utils import (
+    EVENT_DEFER_CONDITIONS,
+    NOOP_CONDITIONS,
+    container_connectivity,
+    database_integration_exists,
+    database_resource_is_created,
+    peer_integration_exists,
+    secrets_is_ready,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class UbuntuSSOCharm(CharmBase):
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
-        self.charm_config = CharmConfig(self.config)
+        self.charm_config = CharmConfig(self.config, JujuSecretResolver(self.model))
+        self.django_secret = DjangoSecretKey(self.model)
 
         self._container = self.unit.get_container(WORKLOAD_CONTAINER)
         self._workload_service = WorkloadService(self.unit)
@@ -54,6 +67,7 @@ class UbuntuSSOCharm(CharmBase):
         self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.start, self._on_start)
         self.framework.observe(self.on.peer_relation_changed, self._on_peer_relation_changed)
+        self.framework.observe(self.on.collect_unit_status, self._on_collect_status)
 
         # Database integration
         self.database_requirer = DatabaseRequires(
@@ -84,6 +98,7 @@ class UbuntuSSOCharm(CharmBase):
         return ConfigFile.from_sources(
             self.charm_config,
             database_config,
+            self.django_secret,
         )
 
     def _on_ubuntu_sso_pebble_ready(self, event: PebbleReadyEvent) -> None:
@@ -125,9 +140,39 @@ class UbuntuSSOCharm(CharmBase):
     def _on_database_relation_broken(self, event: RelationBrokenEvent) -> None:
         self._holistic_handler(event)
 
+    def _on_collect_status(self, event: CollectStatusEvent) -> None:
+        if not (can_connect := container_connectivity(self)):
+            event.add_status(WaitingStatus("Container is not connected yet"))
+
+        if not peer_integration_exists(self):
+            event.add_status(WaitingStatus(f"Missing integration {PEER_INTEGRATION_NAME}"))
+
+        if not database_integration_exists(self):
+            event.add_status(BlockedStatus(f"Missing integration {DATABASE_INTEGRATION_NAME}"))
+
+        if not database_resource_is_created(self):
+            event.add_status(WaitingStatus("Waiting for database creation"))
+
+        if not secrets_is_ready(self):
+            event.add_status(WaitingStatus("Waiting for secrets creation"))
+
+        if can_connect and self._workload_service.is_down:
+            event.add_status(
+                BlockedStatus(
+                    f"Failed to start the service, please check the {WORKLOAD_CONTAINER} container logs"
+                )
+            )
+
+        event.add_status(ActiveStatus())
+
     def _holistic_handler(self, event: HookEvent) -> None:
-        if not container_connectivity(self):
-            self.unit.status = WaitingStatus("Container is not connected yet")
+        if not self.django_secret.is_ready:
+            self.django_secret.create()
+
+        if not all(condition(self) for condition in NOOP_CONDITIONS):
+            return
+
+        if not all(condition(self) for condition in EVENT_DEFER_CONDITIONS):
             event.defer()
             return
 
@@ -140,10 +185,6 @@ class UbuntuSSOCharm(CharmBase):
             )
             return
 
-        self.unit.status = ActiveStatus()
-
-
-logger = logging.getLogger(__name__)
 
 if __name__ == "__main__":
     main(UbuntuSSOCharm)

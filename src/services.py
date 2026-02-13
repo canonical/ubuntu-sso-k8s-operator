@@ -10,6 +10,7 @@ from ops.pebble import Layer, LayerDict
 from configs import ConfigFile
 from constants import (
     CONFIG_FILE_PATH,
+    PEBBLE_CHECK_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
     WORKLOAD_SERVICE,
@@ -37,7 +38,7 @@ PEBBLE_LAYER_DICT = {
         }
     },
     "checks": {
-        "http-check": {
+        PEBBLE_CHECK_NAME: {
             "override": "replace",
             "period": "1m",
             "level": "alive",
@@ -64,6 +65,18 @@ class WorkloadService:
             return False
 
         return workload_service.is_running()
+
+    @property
+    def is_down(self) -> bool:
+        try:
+            self._container.get_service(WORKLOAD_SERVICE)
+        except ModelError:
+            return False
+
+        if not (check := self._container.get_checks().get(PEBBLE_CHECK_NAME)):
+            return False
+
+        return check.failures > 0
 
     def open_ports(self) -> None:
         self._unit.open_port(protocol="tcp", port=UBUNTU_SSO_SERVER_HTTP_PORT)
