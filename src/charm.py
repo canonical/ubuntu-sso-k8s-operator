@@ -26,7 +26,7 @@ from ops.main import main
 from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
 
-from configs import CharmConfig, ConfigFile, DjangoSecretKey
+from configs import CharmConfig, ConfigFile, DjangoSecretKey, JujuSecretResolver
 from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
@@ -53,7 +53,7 @@ class UbuntuSSOCharm(CharmBase):
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
-        self.charm_config = CharmConfig(self.config)
+        self.charm_config = CharmConfig(self.config, JujuSecretResolver(self.model))
         self.django_secret = DjangoSecretKey(self.model)
 
         self._container = self.unit.get_container(WORKLOAD_CONTAINER)
@@ -156,7 +156,7 @@ class UbuntuSSOCharm(CharmBase):
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
 
-        if can_connect and self._workload_service.is_down():
+        if can_connect and self._workload_service.is_down:
             event.add_status(
                 BlockedStatus(
                     f"Failed to start the service, please check the {WORKLOAD_CONTAINER} container logs"

@@ -27,8 +27,8 @@ SECRET_KEY = "{{ secret_key }}"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTOCOL", "https")
 
 {# --- CAPTCHA ------------------------------------------------------------ #}
-CAPTCHA_PRIVATE_KEY = "{{ captcha_private_key }}"
-CAPTCHA_PUBLIC_KEY = "{{ captcha_public_key }}"
+CAPTCHA_PRIVATE_KEY = "{{ recaptcha.get('private-key', '') }}"
+CAPTCHA_PUBLIC_KEY = "{{ recaptcha.get('public-key', '') }}"
 {%- if http_captcha_proxy %}
 CAPTCHA_PROXIES["http"] = "{{ http_captcha_proxy }}"
 {%- endif %}
@@ -40,8 +40,8 @@ CAPTCHA_PROXIES["https"] = "{{ https_captcha_proxy }}"
 COMBINE = {{ combine }}
 
 {# --- Cryptography ------------------------------------------------------- #}
-{%- if crypto_sso_private_key %}
-_crypto_sso_raw = base64.b64decode("""{{ crypto_sso_private_key }}""")
+{%- if crypto_private_key %}
+_crypto_sso_raw = base64.b64decode("""{{ crypto_private_key['private-key'] }}""")
 # Try/except is temporary while we transition to devportal.macaroons.crypto,
 # once that's deployed we can remove the except and Crypto and RSA.
 # crypto from identityprovider imported first because we prefer that if both
@@ -64,12 +64,12 @@ DATABASES["default"]["USER"] = "{{ db_user }}"
 DATABASES["default"]["PASSWORD"] = "{{ db_password }}"
 
 {# --- Email -------------------------------------------------------------- #}
-EMAIL_RELAY = "{{ email_hostport }}"
-EMAIL_HOST = "{{ email_host }}"
-EMAIL_HOST_USER = "{{ email_user }}"
-EMAIL_HOST_PASSWORD = "{{ email_password }}"
-EMAIL_PORT = {{ email_port }}
-EMAIL_USE_TLS = {{ email_use_tls }}
+EMAIL_RELAY = "{{ smtp_relay_hostport }}"
+EMAIL_HOST = "{{ smtp_host }}"
+EMAIL_PORT = {{ smtp_port }}
+EMAIL_HOST_USER = "{{ smtp_auth.get('user', '') }}"
+EMAIL_HOST_PASSWORD = "{{ smtp_auth.get('password', '') }}"
+EMAIL_USE_TLS = {{ smtp_tls }}
 EMAIL_WHITELIST_REGEXP_LIST = {{ email_whitelist_regexp_list }}
 {%- if noreply_from_address %}
 NOREPLY_FROM_ADDRESS = "{{ noreply_from_address }}"
@@ -93,9 +93,9 @@ HONEYPOT_FIELD_NAME = "{{ honeypot_field_name }}"
 
 {# --- Launchpad API / OpenID -------------------------------------------- #}
 LP_API_URL = "{{ lp_api_url }}"
-LP_API_CONSUMER_KEY = "{{ lp_api_consumer_key }}"
-LP_API_TOKEN = "{{ lp_api_token }}"
-LP_API_TOKEN_SECRET = "{{ lp_api_token_secret }}"
+LP_API_CONSUMER_KEY = "{{ lp_api_credentials.get('consumer-key', '') }}"
+LP_API_TOKEN = "{{ lp_api_credentials.get('token', '') }}"
+LP_API_TOKEN_SECRET = "{{ lp_api_credentials.get('token-secret', '') }}"
 
 OPENID_LAUNCHPAD_STAFF_TEAMS = {{ openid_launchpad_staff_teams }}
 OPENID_LAUNCHPAD_TEAMS_MAPPING = {{ openid_launchpad_teams_mapping }}
@@ -111,9 +111,9 @@ OPENID_TOKEN_TTL = {{ openid_token_ttl }}
 SAML2IDP_REMOTES = {{ saml_remotes }}
 {%- endif %}
 
-{%- if google_saml_key and google_saml_cert %}
-SAML2IDP_CONFIG["certificate_file"] = "{{ google_saml_cert_path }}"
-SAML2IDP_CONFIG["private_key_file"] = "{{ google_saml_key_path }}"
+{%- if google_saml_credentials %}
+SAML2IDP_CONFIG["certificate_file"] = "{{ google_saml_credentials.get('public-cert', '') }}"
+SAML2IDP_CONFIG["private_key_file"] = "{{ google_saml_credentials.get('private-key', '') }}"
 {%- endif %}
 
 {# --- Throttling / abuse prevention ------------------------------------- #}

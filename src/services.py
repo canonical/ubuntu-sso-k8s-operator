@@ -66,6 +66,7 @@ class WorkloadService:
 
         return workload_service.is_running()
 
+    @property
     def is_down(self) -> bool:
         try:
             self._container.get_service(WORKLOAD_SERVICE)

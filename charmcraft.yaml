@@ -38,12 +38,11 @@ requires:
 
 config:
   options:
-    captcha_private_key:
+    recaptcha:
       type: secret
-      description: The Juju secret ID (URI) containing the reCAPTCHA secret key.
-    captcha_public_key:
-      type: string
-      description: The reCAPTCHA public key.
+      description: |
+        The Juju secret ID (prefixed by "secret:") containing the reCAPTCHA secret public and private keys.
+        The secret content MUST contain "public-key" and "private-key" fields.
     http_captcha_proxy:
       type: string
       default: ""
@@ -58,28 +57,27 @@ config:
       description: Use combo loading for static assets.
     crypto_private_key:
         type: secret
-        description: The Juju secret ID (URI) containing the private key to decrypt macaroons caveat secret.
-    email_hostport:
+        description: |
+          The Juju secret ID (prefixed by "secret:") containing the private key to decrypt macaroons caveat secret.
+          The secret content MUST contain a "private-key" field.
+    smtp_relay_hostport:
       type: string
       default: localhost:25
-      description: The SMTP relay in "host:port" format.
-    email_host:
+      description: The configuration for the Postfix relay in "host:port" format.
+    smtp_host:
       type: string
       default: localhost
       description: The SMTP server host.
-    email_port:
+    smtp_port:
       type: int
       default: 25
       description: The SMTP server port.
-    email_user:
-        type: string
-        default: ""
-        description: The SMTP auth username.
-    email_password:
+    smtp_auth:
         type: secret
-        default: ""
-        description: The Juju secret ID (URI) containing the SMTP auth password.
-    email_use_tls:
+        description: |
+          The Juju secret ID (prefixed by "secret:") containing the SMTP auth user and password.
+          The secret content MUST contain "user" and "password" fields.
+    smtp_tls:
         type: boolean
         default: False
         description: Whether to use TLS for the SMTP connection.
@@ -116,20 +114,11 @@ config:
       type: string
       default: ""
       description: The Launchpad API base URL including version.
-    lp_api_consumer_key:
+    lp_api_credentials:
       type: secret
-      default: ""
       description: |
-        The Juju secret ID (URI) containing the OAuth1.0a consumer key for Launchpad API.
-        Used with lp_api_token and lp_api_token_secret to authenticate with the Launchpad API.
-    lp_api_token:
-      type: secret
-      default: ""
-      description: The Juju secret ID (URI) containing the OAuth1.0a token for Launchpad API.
-    lp_api_token_secret:
-      type: secret
-      default: ""
-      description: The Juju secret ID (URI) containing the OAuth1.0a token secret for Launchpad API.
+          The Juju secret ID (prefixed by "secret:") containing the OAuth1.0a credentials for Launchpad API.
+          The secret content MUST contain "consumer-key", "token", and "token-secret" fields.
     honeypot_field_name:
       type: string
       default: ""
@@ -170,14 +159,11 @@ config:
              },
         }
       content_type: python
-    google_saml_cert:
+    google_saml_credentials:
       type: secret
-      default: ""
-      description: The Juju secret ID (URI) containing the private key for Google SAML (base64 encoded)
-    google_saml_key:
-      type: secret
-      default: ""
-      description: The Juju secret ID (URI) containing the public Key for the Google SAML (base64 encoded)
+      description: |
+        The Juju secret ID (prefixed by "secret:") containing the credentials for Google SAML.
+        The secret content MUST contain "public-cert" and "private-key" fields, each value is base64-encoded.
     throttle_whitelist_email_regexp_list:
       type: string
       default: "[]"

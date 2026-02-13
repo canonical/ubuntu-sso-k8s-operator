@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Protocol, TypeAlias
 
 from jinja2 import Template
-from ops import ConfigData, Container, Model
+from ops import ConfigData, Container, Model, SecretNotFoundError
 from ops.pebble import PathError
 from typing_extensions import Self
 
@@ -52,61 +52,97 @@ class ConfigFile:
             return cls("")
 
 
+class SecretResolver(Protocol):
+    """An interface for resolving Juju secrets."""
+
+    def resolve(self, secret_id: str) -> dict[str, str]:
+        pass
+
+
+class JujuSecretResolver:
+    def __init__(self, model: Model) -> None:
+        self._model = model
+
+    def resolve(self, secret_id: str) -> dict[str, str]:
+        if not secret_id:
+            return {}
+
+        if not secret_id.startswith("secret:"):
+            logger.warning(
+                "Secret ID '%s' is missing the required 'secret:' prefix. "
+                "This likely indicates a misconfiguration.",
+                secret_id,
+            )
+            return {}
+
+        try:
+            secret = self._model.get_secret(id=secret_id)
+        except SecretNotFoundError:
+            logger.error("Juju secret with id %s not found.", secret_id)
+            return {}
+
+        return secret.get_content()
+
+
 class CharmConfig:
     """A class representing the data source of charm configurations."""
 
-    def __init__(self, config: ConfigData) -> None:
+    CONFIGS = {
+        "http_captcha_proxy",
+        "https_captcha_proxy",
+        "combine",
+        "smtp_relay_hostport",
+        "smtp_host",
+        "smtp_port",
+        "smtp_tls",
+        "email_whitelist_regexp_list",
+        "noreply_from_address",
+        "embedded_trust_root",
+        "google_analytics_id",
+        "google_tag_manager_id",
+        "gpg_service_endpoint",
+        "gpg_service_timeout",
+        "lp_api_url",
+        "honeypot_field_name",
+        "openid_launchpad_staff_teams",
+        "openid_launchpad_teams_mapping",
+        "openid_token_limit",
+        "openid_token_ttl",
+        "saml_remotes",
+        "twofactor_failure_notification_emails",
+        "twofactor_failure_notification_teams",
+        "twofactor_mandatory_teams",
+        "twofactor_service_identifier",
+        "throttle_whitelist_email_regexp_list",
+        "admin_audit_emails_recipients",
+    }
+
+    SECRET_CONFIGS = {
+        "recaptcha",
+        "crypto_private_key",
+        "smtp_auth",
+        "lp_api_credentials",
+        "google_saml_credentials",
+    }
+
+    def __init__(self, config: ConfigData, secret_resolver: SecretResolver) -> None:
         self._config = config
+        self._secret_resolver = secret_resolver
 
     def to_service_configs(self) -> ServiceConfigs:
-        return {
-            "captcha_private_key": self._config.get("captcha_private_key", ""),
-            "captcha_public_key": self._config.get("captcha_public_key", ""),
-            "http_captcha_proxy": self._config["http_captcha_proxy"],
-            "https_captcha_proxy": self._config["https_captcha_proxy"],
-            "combine": self._config["combine"],
-            "crypto_sso_private_key": self._config.get("crypto_private_key", ""),
-            "email_hostport": self._config["email_hostport"],
-            "email_host": self._config["email_host"],
-            "email_port": self._config["email_port"],
-            "email_user": self._config["email_user"],
-            "email_password": self._config["email_password"],
-            "email_use_tls": self._config["email_use_tls"],
-            "email_whitelist_regexp_list": self._config["email_whitelist_regexp_list"],
-            "noreply_from_address": self._config["noreply_from_address"],
-            "embedded_trust_root": self._config["embedded_trust_root"],
-            "google_analytics_id": self._config["google_analytics_id"],
-            "google_tag_manager_id": self._config["google_tag_manager_id"],
-            "gpg_service_endpoint": self._config["gpg_service_endpoint"],
-            "gpg_service_timeout": self._config["gpg_service_timeout"],
-            "lp_api_url": self._config["lp_api_url"],
-            "lp_api_consumer_key": self._config["lp_api_consumer_key"],
-            "lp_api_token": self._config["lp_api_token"],
-            "lp_api_token_secret": self._config["lp_api_token_secret"],
-            "honeypot_field_name": self._config["honeypot_field_name"],
-            "openid_launchpad_staff_teams": self._config["openid_launchpad_staff_teams"],
-            "openid_launchpad_teams_mapping": self._config["openid_launchpad_teams_mapping"],
-            "openid_token_limit": self._config["openid_token_limit"],
-            "openid_token_ttl": self._config["openid_token_ttl"],
-            "saml_remotes": self._config["saml_remotes"],
-            "google_saml_cert": self._config["google_saml_cert"],
-            "google_saml_key": self._config["google_saml_key"],
-            "twofactor_failure_notification_emails": self._config[
-                "twofactor_failure_notification_emails"
-            ],
-            "twofactor_failure_notification_teams": self._config[
-                "twofactor_failure_notification_teams"
-            ],
-            "twofactor_mandatory_teams": self._config["twofactor_mandatory_teams"],
-            "twofactor_service_identifier": self._config["twofactor_service_identifier"],
-            "throttle_whitelist_email_regexp_list": self._config[
-                "throttle_whitelist_email_regexp_list"
-            ],
-            "admin_audit_emails_recipients": self._config["admin_audit_emails_recipients"],
+        configs = {key: self._config.get(key, "") for key in self.CONFIGS}
+
+        secret_configs = {
+            key: self._secret_resolver.resolve(self._config.get(key))
+            for key in self.SECRET_CONFIGS
         }
+
+        return {**configs, **secret_configs}
 
 
 class DjangoSecretKey(Secrets):
+    """A class representing the Django secret key owned by the workload service."""
+
     LABEL = "django_secret_key"
     CONTENT_KEY = "secret"
 
