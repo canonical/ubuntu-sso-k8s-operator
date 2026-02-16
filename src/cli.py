@@ -16,6 +16,22 @@ class CommandLine:
     def __init__(self, container: Container):
         self.container = container
 
+    def get_application_version(self) -> str | None:
+        """Get the Ubuntu SSO application version."""
+        cmd = [
+            "/app/env/bin/python3",
+            "/app/django_project/manage.py",
+            "appversion",
+        ]
+
+        try:
+            stdout = self._run_cmd(cmd, service_context=WORKLOAD_SERVICE)
+        except Error as err:
+            logger.error("Failed to fetch the application version: %s", err)
+            return None
+
+        return stdout.strip()
+
     def migrate(self, timeout: float = 120) -> None:
         """Apply the database migration."""
         cmd = [

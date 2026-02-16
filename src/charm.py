@@ -35,7 +35,7 @@ from constants import (
     WORKLOAD_CONTAINER,
 )
 from exceptions import MigrationError, PebbleServiceError
-from integrations import DatabaseConfig
+from integrations import DatabaseConfig, PeerData
 from services import PebbleService, WorkloadService
 from utils import (
     EVENT_DEFER_CONDITIONS,
@@ -43,6 +43,7 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
+    migration_is_ready,
     peer_integration_exists,
     secrets_is_ready,
 )
@@ -54,6 +55,7 @@ class UbuntuSSOCharm(CharmBase):
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
+        self.peer_data = PeerData(self.model)
         self.charm_config = CharmConfig(self.config, JujuSecretResolver(self.model))
         self.django_secret = DjangoSecretKey(self.model)
 
@@ -96,6 +98,14 @@ class UbuntuSSOCharm(CharmBase):
             self.on.run_migration_action,
             self._on_run_migration_action,
         )
+
+    @property
+    def migration_needed(self) -> bool:
+        if not peer_integration_exists(self):
+            return False
+
+        database_config = DatabaseConfig.load(self.database_requirer)
+        return self.peer_data[database_config.migration_version] != self._workload_service.version
 
     @property
     def _pebble_layer(self) -> Layer:
@@ -143,6 +153,9 @@ class UbuntuSSOCharm(CharmBase):
 
         self._holistic_handler(event)
 
+        if not self.migration_needed:
+            return
+
         if not self.unit.is_leader():
             logger.info(
                 "Unit does not have leadership. Wait for leader unit to run the migration."
@@ -157,6 +170,9 @@ class UbuntuSSOCharm(CharmBase):
                 "Auto migration job failed. Please use the run-migration Juju action to run the migration manually"
             )
             return
+
+        migration_version = DatabaseConfig.load(self.database_requirer).migration_version
+        self.peer_data[migration_version] = self._workload_service.version
 
     def _on_database_changed(self, event: DatabaseEndpointsChangedEvent) -> None:
         self._holistic_handler(event)
@@ -179,6 +195,12 @@ class UbuntuSSOCharm(CharmBase):
 
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
+
+        if self.unit.is_leader() and not migration_is_ready(self):
+            event.add_status(WaitingStatus("Waiting for database migration"))
+
+        if not self.unit.is_leader() and not migration_is_ready(self):
+            event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
 
         if can_connect and self._workload_service.is_down:
             event.add_status(
@@ -218,6 +240,10 @@ class UbuntuSSOCharm(CharmBase):
             event.fail("Container is not connected yet")
             return
 
+        if not peer_integration_exists(self):
+            event.fail("Peer integration is not ready")
+            return
+
         event.log("Started migrating the database")
 
         timeout = float(event.params.get("timeout"))
@@ -228,6 +254,10 @@ class UbuntuSSOCharm(CharmBase):
             return
         else:
             event.log("Successfully migrated the database")
+
+        migration_version = DatabaseConfig.load(self.database_requirer).migration_version
+        self.peer_data[migration_version] = self._workload_service.version
+        event.log("Successfully updated migration version")
 
 
 if __name__ == "__main__":

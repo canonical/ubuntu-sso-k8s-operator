@@ -7,6 +7,7 @@ from collections import ChainMap
 from ops import Container, ModelError, Unit
 from ops.pebble import Layer, LayerDict
 
+from cli import CommandLine
 from configs import ConfigFile
 from constants import (
     CONFIG_FILE_PATH,
@@ -54,8 +55,29 @@ class WorkloadService:
     """Workload service abstraction running in a Juju unit."""
 
     def __init__(self, unit: Unit) -> None:
+        self._version = ""
+
         self._unit: Unit = unit
         self._container: Container = unit.get_container(WORKLOAD_CONTAINER)
+        self._cli = CommandLine(self._container)
+
+    @property
+    def version(self) -> str:
+        self._version = self._cli.get_application_version() or ""
+        return self._version
+
+    @version.setter
+    def version(self, version: str) -> None:
+        if not version:
+            return
+
+        try:
+            self._unit.set_workload_version(version)
+        except Exception as e:
+            logger.error("Failed to set workload version: %s", e)
+            return
+
+        self._version = version
 
     @property
     def is_running(self) -> bool:
