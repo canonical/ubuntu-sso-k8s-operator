@@ -21,11 +21,12 @@ from ops import (
     StartEvent,
     UpdateStatusEvent,
 )
-from ops.charm import CharmBase, RelationBrokenEvent, RelationChangedEvent
+from ops.charm import ActionEvent, CharmBase, RelationBrokenEvent, RelationChangedEvent
 from ops.main import main
 from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
 
+from cli import CommandLine
 from configs import CharmConfig, ConfigFile, DjangoSecretKey, JujuSecretResolver
 from constants import (
     DATABASE_INTEGRATION_NAME,
@@ -33,7 +34,7 @@ from constants import (
     PEER_INTEGRATION_NAME,
     WORKLOAD_CONTAINER,
 )
-from exceptions import PebbleServiceError
+from exceptions import MigrationError, PebbleServiceError
 from integrations import DatabaseConfig
 from services import PebbleService, WorkloadService
 from utils import (
@@ -59,6 +60,7 @@ class UbuntuSSOCharm(CharmBase):
         self._container = self.unit.get_container(WORKLOAD_CONTAINER)
         self._workload_service = WorkloadService(self.unit)
         self._pebble_service = PebbleService(self.unit)
+        self._cli = CommandLine(self._container)
 
         # Lifecycle event handlers
         self.framework.observe(self.on.ubuntu_sso_pebble_ready, self._on_ubuntu_sso_pebble_ready)
@@ -74,6 +76,7 @@ class UbuntuSSOCharm(CharmBase):
             self,
             relation_name=DATABASE_INTEGRATION_NAME,
             database_name=DATABASE_NAME,
+            extra_user_roles="SUPERUSER",
         )
         self.framework.observe(
             self.database_requirer.on.database_created,
@@ -86,6 +89,12 @@ class UbuntuSSOCharm(CharmBase):
         self.framework.observe(
             self.on[DATABASE_INTEGRATION_NAME].relation_broken,
             self._on_database_relation_broken,
+        )
+
+        # Actions
+        self.framework.observe(
+            self.on.run_migration_action,
+            self._on_run_migration_action,
         )
 
     @property
@@ -133,6 +142,21 @@ class UbuntuSSOCharm(CharmBase):
             return
 
         self._holistic_handler(event)
+
+        if not self.unit.is_leader():
+            logger.info(
+                "Unit does not have leadership. Wait for leader unit to run the migration."
+            )
+            event.defer()
+            return
+
+        try:
+            self._cli.migrate()
+        except MigrationError:
+            logger.error(
+                "Auto migration job failed. Please use the run-migration Juju action to run the migration manually"
+            )
+            return
 
     def _on_database_changed(self, event: DatabaseEndpointsChangedEvent) -> None:
         self._holistic_handler(event)
@@ -184,6 +208,26 @@ class UbuntuSSOCharm(CharmBase):
                 f"Failed to restart the service, please check the {WORKLOAD_CONTAINER} logs"
             )
             return
+
+    def _on_run_migration_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            event.fail("Only the leader unit can run the database migration")
+            return
+
+        if not container_connectivity(self):
+            event.fail("Container is not connected yet")
+            return
+
+        event.log("Started migrating the database")
+
+        timeout = float(event.params.get("timeout"))
+        try:
+            self._cli.migrate(timeout=timeout)
+        except MigrationError as err:
+            event.fail(f"Database migration failed: {err}")
+            return
+        else:
+            event.log("Successfully migrated the database")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ description: |
 
 assumes:
   - juju >= 3.6
+  - k8s-api
 
 peers:
   peer:
@@ -207,6 +208,15 @@ config:
         automatically deduced from it).
         See https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
       type: string
+
+actions:
+  run-migration:
+    description: Run database migrations.
+    parameters:
+      timeout:
+        description: Timeout (seconds) for the migration process.
+        type: number
+        default: 120
 
 parts:
   charm:
