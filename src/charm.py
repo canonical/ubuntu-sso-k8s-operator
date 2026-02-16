@@ -94,10 +94,8 @@ class UbuntuSSOCharm(CharmBase):
         )
 
         # Actions
-        self.framework.observe(
-            self.on.run_migration_action,
-            self._on_run_migration_action,
-        )
+        self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
+        self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
 
     @property
     def migration_needed(self) -> bool:
@@ -258,6 +256,17 @@ class UbuntuSSOCharm(CharmBase):
         migration_version = DatabaseConfig.load(self.database_requirer).migration_version
         self.peer_data[migration_version] = self._workload_service.version
         event.log("Successfully updated migration version")
+
+    def _on_get_secret_key_action(self, event: ActionEvent) -> None:
+        if not self.django_secret.is_ready:
+            event.fail(
+                "The Django secret key is not ready yet. Please check if the Juju secret has been created successfully."
+            )
+            return
+
+        secret_key = self.django_secret[DjangoSecretKey.LABEL]
+        event.log("Successfully fetched the Django secret key")
+        event.set_results({"secret-key": secret_key})
 
 
 if __name__ == "__main__":

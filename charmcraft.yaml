@@ -217,6 +217,8 @@ actions:
         description: Timeout (seconds) for the migration process.
         type: number
         default: 120
+  get-secret-key:
+    description: Get the Django key used used by the application to encrypt sensitive data
 
 parts:
   charm:
