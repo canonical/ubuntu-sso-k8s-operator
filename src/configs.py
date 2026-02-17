@@ -5,7 +5,8 @@ import logging
 import secrets
 from collections import ChainMap
 from dataclasses import dataclass
-from typing import Any, Mapping, Protocol, TypeAlias
+from pathlib import PurePath
+from typing import Any, ClassVar, MutableMapping, Protocol, TypeAlias
 
 from jinja2 import Template
 from ops import ConfigData, Container, Model, SecretNotFoundError
@@ -17,7 +18,7 @@ from secret import Secrets
 
 logger = logging.getLogger(__name__)
 
-ServiceConfigs: TypeAlias = Mapping[str, Any]
+ServiceConfigs: TypeAlias = MutableMapping[str, Any]
 
 
 class ServiceConfigSource(Protocol):
@@ -27,10 +28,24 @@ class ServiceConfigSource(Protocol):
         pass
 
 
+class ContainerFile(Protocol):
+    file_path: ClassVar[str | PurePath]
+
+    @property
+    def content(self) -> str: ...
+
+    @classmethod
+    def from_sources(cls, *service_config_sources: ServiceConfigSource) -> Self: ...
+
+    @classmethod
+    def from_workload_container(cls, workload_container: Container) -> Self: ...
+
+
 @dataclass(frozen=True)
 class ConfigFile:
     """An abstraction of the workload service configuration file."""
 
+    file_path: ClassVar[str | PurePath] = CONFIG_FILE_PATH
     content: str
 
     @classmethod
@@ -38,7 +53,9 @@ class ConfigFile:
         with open("templates/settings.py.j2", "r") as file:
             template = Template(file.read())
 
-        configs = ChainMap(*(source.to_service_configs() for source in service_config_sources))  # type: ignore
+        configs: MutableMapping[str, Any] = ChainMap(
+            *(source.to_service_configs() for source in service_config_sources)
+        )
 
         rendered = template.render(configs)
         return cls(rendered)
@@ -46,8 +63,56 @@ class ConfigFile:
     @classmethod
     def from_workload_container(cls, workload_container: Container) -> Self:
         try:
-            with workload_container.pull(CONFIG_FILE_PATH, encoding="utf-8") as config_file:
-                return cls(config_file.read())
+            with workload_container.pull(cls.file_path, encoding="utf-8") as f:
+                return cls(f.read())
+        except PathError:
+            return cls("")
+
+
+@dataclass(frozen=True)
+class GoogleSAMLKey:
+    file_path: ClassVar[str | PurePath] = "/etc/google_saml_key.pem"
+    content: str
+
+    @classmethod
+    def from_sources(cls, *service_config_sources: ServiceConfigSource) -> Self:
+        configs: MutableMapping[str, Any] = ChainMap(
+            *(source.to_service_configs() for source in service_config_sources)
+        )
+
+        saml_credentials = configs.get("google_saml_credentials", {})
+        private_key = saml_credentials.get("private-key", "")
+        return cls(private_key)
+
+    @classmethod
+    def from_workload_container(cls, workload_container: Container) -> Self:
+        try:
+            with workload_container.pull(cls.file_path, encoding="utf-8") as f:
+                return cls(f.read())
+        except PathError:
+            return cls("")
+
+
+@dataclass(frozen=True)
+class GoogleSAMLCert:
+    file_path: ClassVar[str | PurePath] = "/etc/google_saml_cert.pem"
+    content: str
+
+    @classmethod
+    def from_sources(cls, *service_config_sources: ServiceConfigSource) -> Self:
+        configs: MutableMapping[str, Any] = ChainMap(
+            *(source.to_service_configs() for source in service_config_sources)
+        )
+
+        saml_credentials = configs.get("google_saml_credentials", {})
+        public_cert = saml_credentials.get("public-cert", "")
+        return cls(public_cert)
+
+    @classmethod
+    def from_workload_container(cls, workload_container: Container) -> Self:
+        try:
+            with workload_container.pull(cls.file_path, encoding="utf-8") as f:
+                return cls(f.read())
         except PathError:
             return cls("")
 

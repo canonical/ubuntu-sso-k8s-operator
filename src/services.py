@@ -8,9 +8,8 @@ from ops import Container, ModelError, Unit
 from ops.pebble import Layer, LayerDict
 
 from cli import CommandLine
-from configs import ConfigFile
+from configs import ContainerFile
 from constants import (
-    CONFIG_FILE_PATH,
     PEBBLE_CHECK_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
@@ -112,13 +111,21 @@ class PebbleService:
         self._container = unit.get_container(WORKLOAD_CONTAINER)
         self._layer_dict: LayerDict = PEBBLE_LAYER_DICT
 
-    def plan(self, layer: Layer, config_file: ConfigFile) -> None:
+    def plan(self, layer: Layer, *container_files: ContainerFile) -> None:
         self._container.add_layer(WORKLOAD_SERVICE, layer, combine=True)
 
-        current_config_file = ConfigFile.from_workload_container(self._container)
+        restart_needed = False
+        for container_file in container_files:
+            current = container_file.from_workload_container(self._container)
+
+            if container_file != current:
+                self._container.push(
+                    container_file.file_path, container_file.content, make_dirs=True
+                )
+                restart_needed = True
+
         try:
-            if config_file != current_config_file:
-                self._container.push(CONFIG_FILE_PATH, config_file.content, make_dirs=True)
+            if restart_needed:
                 self._container.restart(WORKLOAD_SERVICE)
             else:
                 self._container.replan()

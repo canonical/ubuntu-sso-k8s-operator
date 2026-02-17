@@ -112,8 +112,8 @@ SAML2IDP_REMOTES = {{ saml_remotes }}
 {%- endif %}
 
 {%- if google_saml_credentials %}
-SAML2IDP_CONFIG["certificate_file"] = "{{ google_saml_credentials.get('public-cert', '') }}"
-SAML2IDP_CONFIG["private_key_file"] = "{{ google_saml_credentials.get('private-key', '') }}"
+SAML2IDP_CONFIG["certificate_file"] = "/etc/google_saml_cert.pem"
+SAML2IDP_CONFIG["private_key_file"] = "/etc/google_saml_key.pem"
 {%- endif %}
 
 {# --- Throttling / abuse prevention ------------------------------------- #}

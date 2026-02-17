@@ -5,7 +5,7 @@
 """A Juju charm for Ubuntu SSO."""
 
 import logging
-from typing import Any
+from typing import Any, Iterable
 
 from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseCreatedEvent,
@@ -27,7 +27,15 @@ from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
 
 from cli import CommandLine
-from configs import CharmConfig, ConfigFile, DjangoSecretKey, JujuSecretResolver
+from configs import (
+    CharmConfig,
+    ConfigFile,
+    ContainerFile,
+    DjangoSecretKey,
+    GoogleSAMLCert,
+    GoogleSAMLKey,
+    JujuSecretResolver,
+)
 from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
@@ -110,13 +118,17 @@ class UbuntuSSOCharm(CharmBase):
         return self._pebble_service.render_pebble_layer()
 
     @property
-    def config_file(self) -> ConfigFile:
+    def config_files(self) -> Iterable[ContainerFile]:
         database_config = DatabaseConfig.load(self.database_requirer)
-        return ConfigFile.from_sources(
-            self.charm_config,
-            database_config,
-            self.django_secret,
-        )
+        return [
+            ConfigFile.from_sources(
+                self.charm_config,
+                database_config,
+                self.django_secret,
+            ),
+            GoogleSAMLCert.from_sources(self.charm_config),
+            GoogleSAMLKey.from_sources(self.charm_config),
+        ]
 
     def _on_ubuntu_sso_pebble_ready(self, event: PebbleReadyEvent) -> None:
         if not container_connectivity(self):
@@ -221,7 +233,7 @@ class UbuntuSSOCharm(CharmBase):
             return
 
         try:
-            self._pebble_service.plan(self._pebble_layer, self.config_file)
+            self._pebble_service.plan(self._pebble_layer, *self.config_files)
         except PebbleServiceError:
             logger.error("Failed to start the service, please check the container logs")
             self.unit.status = BlockedStatus(

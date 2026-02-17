@@ -164,7 +164,7 @@ config:
       type: secret
       description: |
         The Juju secret ID (prefixed by "secret:") containing the credentials for Google SAML.
-        The secret content MUST contain "public-cert" and "private-key" fields, each value is base64-encoded.
+        The secret content MUST contain "public-cert" and "private-key" fields.
     throttle_whitelist_email_regexp_list:
       type: string
       default: "[]"
