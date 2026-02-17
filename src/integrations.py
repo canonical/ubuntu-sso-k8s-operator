@@ -1,8 +1,9 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
+
 import json
 from dataclasses import dataclass
-from typing import Any, KeysView, Type, TypeAlias, Union
+from typing import Any, KeysView, TypeAlias
 
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
 from ops import Model
@@ -11,7 +12,7 @@ from typing_extensions import Self
 from configs import ServiceConfigs
 from constants import PEER_INTEGRATION_NAME
 
-JsonSerializable: TypeAlias = Union[dict[str, Any], list[Any], int, str, float, bool, Type[None]]
+JsonSerializable: TypeAlias = dict[str, Any] | list[Any] | int | str | float | bool | None
 
 
 class PeerData:
@@ -41,7 +42,7 @@ class PeerData:
 
     def keys(self) -> KeysView[str]:
         if not (peers := self._model.get_relation(PEER_INTEGRATION_NAME)):
-            return KeysView({})
+            return {}.keys()
 
         return peers.data[self._app].keys()
 

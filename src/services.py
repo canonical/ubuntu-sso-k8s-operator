@@ -62,6 +62,9 @@ class WorkloadService:
 
     @property
     def version(self) -> str:
+        if self._version:
+            return self._version
+
         self._version = self._cli.get_application_version() or ""
         return self._version
 

@@ -54,7 +54,7 @@ class CommandLine:
         environment: dict | None = None,
         service_context: str | None = None,
     ) -> str:
-        logger.debug(f"Running command: {cmd}")
+        logger.debug("Running command: %s", cmd)
         process = self.container.exec(
             cmd,
             service_context=service_context,

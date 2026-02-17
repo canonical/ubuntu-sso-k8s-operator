@@ -12,3 +12,7 @@ class PebbleServiceError(CharmError):
 
 class MigrationError(CharmError):
     """Error for database migration."""
+
+
+class StatefulSetError(CharmError):
+    """Error for StatefulSet related operations."""

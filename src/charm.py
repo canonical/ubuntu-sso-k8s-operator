@@ -12,6 +12,7 @@ from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseEndpointsChangedEvent,
     DatabaseRequires,
 )
+from lightkube import Client
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
@@ -35,6 +36,7 @@ from configs import (
     GoogleSAMLCert,
     GoogleSAMLKey,
     JujuSecretResolver,
+    StatefulSetResource,
 )
 from constants import (
     DATABASE_INTEGRATION_NAME,
@@ -72,12 +74,17 @@ class UbuntuSSOCharm(CharmBase):
         self._pebble_service = PebbleService(self.unit)
         self._cli = CommandLine(self._container)
 
+        self._k8s_client = Client(field_manager=self.app.name)
+        self._statefulset = StatefulSetResource(
+            client=self._k8s_client, namespace=self.model.name, name=self.app.name
+        )
+
         # Lifecycle event handlers
-        self.framework.observe(self.on.ubuntu_sso_pebble_ready, self._on_ubuntu_sso_pebble_ready)
         self.framework.observe(self.on.leader_elected, self._on_leader_elected)
         self.framework.observe(self.on.config_changed, self._on_config_changed)
-        self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.start, self._on_start)
+        self.framework.observe(self.on.ubuntu_sso_pebble_ready, self._on_ubuntu_sso_pebble_ready)
+        self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.peer_relation_changed, self._on_peer_relation_changed)
         self.framework.observe(self.on.collect_unit_status, self._on_collect_status)
 
@@ -110,6 +117,9 @@ class UbuntuSSOCharm(CharmBase):
         if not peer_integration_exists(self):
             return False
 
+        if not container_connectivity(self):
+            return False
+
         database_config = DatabaseConfig.load(self.database_requirer)
         return self.peer_data[database_config.migration_version] != self._workload_service.version
 
@@ -130,6 +140,15 @@ class UbuntuSSOCharm(CharmBase):
             GoogleSAMLKey.from_sources(self.charm_config),
         ]
 
+    def _on_leader_elected(self, event: LeaderElectedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_config_changed(self, event: ConfigChangedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_start(self, event: StartEvent) -> None:
+        self._holistic_handler(event)
+
     def _on_ubuntu_sso_pebble_ready(self, event: PebbleReadyEvent) -> None:
         if not container_connectivity(self):
             self.unit.status = WaitingStatus("Container is not connected yet")
@@ -138,18 +157,12 @@ class UbuntuSSOCharm(CharmBase):
 
         self._workload_service.open_ports()
 
-        self._holistic_handler(event)
+        service_version = self._workload_service.version
+        self._workload_service.version = service_version
 
-    def _on_leader_elected(self, event: LeaderElectedEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_config_changed(self, event: ConfigChangedEvent) -> None:
         self._holistic_handler(event)
 
     def _on_update_status(self, event: UpdateStatusEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_start(self, event: StartEvent) -> None:
         self._holistic_handler(event)
 
     def _on_peer_relation_changed(self, event: RelationChangedEvent) -> None:
