@@ -1,12 +1,50 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 from dataclasses import dataclass
+from typing import Any, KeysView, TypeAlias
 
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
+from ops import Model
 from typing_extensions import Self
 
 from configs import ServiceConfigs
+from constants import PEER_INTEGRATION_NAME
+
+JsonSerializable: TypeAlias = dict[str, Any] | list[Any] | int | str | float | bool | None
+
+
+class PeerData:
+    def __init__(self, model: Model) -> None:
+        self._model = model
+        self._app = model.app
+
+    def __getitem__(self, key: str) -> JsonSerializable:
+        if not (peers := self._model.get_relation(PEER_INTEGRATION_NAME)):
+            return {}
+
+        value = peers.data[self._app].get(key)
+        return json.loads(value) if value else {}
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        if not (peers := self._model.get_relation(PEER_INTEGRATION_NAME)):
+            return
+
+        peers.data[self._app][key] = json.dumps(value)
+
+    def pop(self, key: str) -> JsonSerializable:
+        if not (peers := self._model.get_relation(PEER_INTEGRATION_NAME)):
+            return {}
+
+        data = peers.data[self._app].pop(key, None)
+        return json.loads(data) if data else {}
+
+    def keys(self) -> KeysView[str]:
+        if not (peers := self._model.get_relation(PEER_INTEGRATION_NAME)):
+            return {}.keys()
+
+        return peers.data[self._app].keys()
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +56,7 @@ class DatabaseConfig:
     database: str = ""
     username: str = ""
     password: str = ""
+    migration_version: str = ""
 
     def to_service_configs(self) -> ServiceConfigs:
         return {
@@ -44,4 +83,5 @@ class DatabaseConfig:
             database=requirer.database,
             username=integration_data.get("username", ""),
             password=integration_data.get("password", ""),
+            migration_version=f"migration_version_{integration_id}",
         )

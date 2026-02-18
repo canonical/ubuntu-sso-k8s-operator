@@ -5,13 +5,14 @@
 """A Juju charm for Ubuntu SSO."""
 
 import logging
-from typing import Any
+from typing import Any, Iterable
 
 from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseCreatedEvent,
     DatabaseEndpointsChangedEvent,
     DatabaseRequires,
 )
+from lightkube import Client
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
@@ -21,20 +22,30 @@ from ops import (
     StartEvent,
     UpdateStatusEvent,
 )
-from ops.charm import CharmBase, RelationBrokenEvent, RelationChangedEvent
+from ops.charm import ActionEvent, CharmBase, RelationBrokenEvent, RelationChangedEvent
 from ops.main import main
 from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
 
-from configs import CharmConfig, ConfigFile, DjangoSecretKey, JujuSecretResolver
+from cli import CommandLine
+from configs import (
+    CharmConfig,
+    ConfigFile,
+    ContainerFile,
+    DjangoSecretKey,
+    GoogleSAMLCert,
+    GoogleSAMLKey,
+    JujuSecretResolver,
+    StatefulSetResource,
+)
 from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
     PEER_INTEGRATION_NAME,
     WORKLOAD_CONTAINER,
 )
-from exceptions import PebbleServiceError
-from integrations import DatabaseConfig
+from exceptions import MigrationError, PebbleServiceError
+from integrations import DatabaseConfig, PeerData
 from services import PebbleService, WorkloadService
 from utils import (
     EVENT_DEFER_CONDITIONS,
@@ -42,6 +53,7 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
+    migration_is_ready,
     peer_integration_exists,
     secrets_is_ready,
 )
@@ -53,19 +65,26 @@ class UbuntuSSOCharm(CharmBase):
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
+        self.peer_data = PeerData(self.model)
         self.charm_config = CharmConfig(self.config, JujuSecretResolver(self.model))
         self.django_secret = DjangoSecretKey(self.model)
 
         self._container = self.unit.get_container(WORKLOAD_CONTAINER)
         self._workload_service = WorkloadService(self.unit)
         self._pebble_service = PebbleService(self.unit)
+        self._cli = CommandLine(self._container)
+
+        self._k8s_client = Client(field_manager=self.app.name)
+        self._statefulset = StatefulSetResource(
+            client=self._k8s_client, namespace=self.model.name, name=self.app.name
+        )
 
         # Lifecycle event handlers
-        self.framework.observe(self.on.ubuntu_sso_pebble_ready, self._on_ubuntu_sso_pebble_ready)
         self.framework.observe(self.on.leader_elected, self._on_leader_elected)
         self.framework.observe(self.on.config_changed, self._on_config_changed)
-        self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.start, self._on_start)
+        self.framework.observe(self.on.ubuntu_sso_pebble_ready, self._on_ubuntu_sso_pebble_ready)
+        self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.peer_relation_changed, self._on_peer_relation_changed)
         self.framework.observe(self.on.collect_unit_status, self._on_collect_status)
 
@@ -74,6 +93,7 @@ class UbuntuSSOCharm(CharmBase):
             self,
             relation_name=DATABASE_INTEGRATION_NAME,
             database_name=DATABASE_NAME,
+            extra_user_roles="SUPERUSER",
         )
         self.framework.observe(
             self.database_requirer.on.database_created,
@@ -88,18 +108,46 @@ class UbuntuSSOCharm(CharmBase):
             self._on_database_relation_broken,
         )
 
+        # Actions
+        self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
+        self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
+
+    @property
+    def migration_needed(self) -> bool:
+        if not peer_integration_exists(self):
+            return False
+
+        if not container_connectivity(self):
+            return False
+
+        database_config = DatabaseConfig.load(self.database_requirer)
+        return self.peer_data[database_config.migration_version] != self._workload_service.version
+
     @property
     def _pebble_layer(self) -> Layer:
         return self._pebble_service.render_pebble_layer()
 
     @property
-    def config_file(self) -> ConfigFile:
+    def config_files(self) -> Iterable[ContainerFile]:
         database_config = DatabaseConfig.load(self.database_requirer)
-        return ConfigFile.from_sources(
-            self.charm_config,
-            database_config,
-            self.django_secret,
-        )
+        return [
+            ConfigFile.from_sources(
+                self.charm_config,
+                database_config,
+                self.django_secret,
+            ),
+            GoogleSAMLCert.from_sources(self.charm_config),
+            GoogleSAMLKey.from_sources(self.charm_config),
+        ]
+
+    def _on_leader_elected(self, event: LeaderElectedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_config_changed(self, event: ConfigChangedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_start(self, event: StartEvent) -> None:
+        self._holistic_handler(event)
 
     def _on_ubuntu_sso_pebble_ready(self, event: PebbleReadyEvent) -> None:
         if not container_connectivity(self):
@@ -109,18 +157,12 @@ class UbuntuSSOCharm(CharmBase):
 
         self._workload_service.open_ports()
 
-        self._holistic_handler(event)
+        service_version = self._workload_service.version
+        self._workload_service.version = service_version
 
-    def _on_leader_elected(self, event: LeaderElectedEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_config_changed(self, event: ConfigChangedEvent) -> None:
         self._holistic_handler(event)
 
     def _on_update_status(self, event: UpdateStatusEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_start(self, event: StartEvent) -> None:
         self._holistic_handler(event)
 
     def _on_peer_relation_changed(self, event: RelationChangedEvent) -> None:
@@ -133,6 +175,27 @@ class UbuntuSSOCharm(CharmBase):
             return
 
         self._holistic_handler(event)
+
+        if not self.migration_needed:
+            return
+
+        if not self.unit.is_leader():
+            logger.info(
+                "Unit does not have leadership. Wait for leader unit to run the migration."
+            )
+            event.defer()
+            return
+
+        try:
+            self._cli.migrate()
+        except MigrationError:
+            logger.error(
+                "Auto migration job failed. Please use the run-migration Juju action to run the migration manually"
+            )
+            return
+
+        migration_version = DatabaseConfig.load(self.database_requirer).migration_version
+        self.peer_data[migration_version] = self._workload_service.version
 
     def _on_database_changed(self, event: DatabaseEndpointsChangedEvent) -> None:
         self._holistic_handler(event)
@@ -156,6 +219,12 @@ class UbuntuSSOCharm(CharmBase):
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
 
+        if self.unit.is_leader() and not migration_is_ready(self):
+            event.add_status(WaitingStatus("Waiting for database migration"))
+
+        if not self.unit.is_leader() and not migration_is_ready(self):
+            event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
+
         if can_connect and self._workload_service.is_down:
             event.add_status(
                 BlockedStatus(
@@ -177,13 +246,52 @@ class UbuntuSSOCharm(CharmBase):
             return
 
         try:
-            self._pebble_service.plan(self._pebble_layer, self.config_file)
+            self._pebble_service.plan(self._pebble_layer, *self.config_files)
         except PebbleServiceError:
             logger.error("Failed to start the service, please check the container logs")
             self.unit.status = BlockedStatus(
                 f"Failed to restart the service, please check the {WORKLOAD_CONTAINER} logs"
             )
             return
+
+    def _on_run_migration_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            event.fail("Only the leader unit can run the database migration")
+            return
+
+        if not container_connectivity(self):
+            event.fail("Container is not connected yet")
+            return
+
+        if not peer_integration_exists(self):
+            event.fail("Peer integration is not ready")
+            return
+
+        event.log("Started migrating the database")
+
+        timeout = float(event.params.get("timeout"))
+        try:
+            self._cli.migrate(timeout=timeout)
+        except MigrationError as err:
+            event.fail(f"Database migration failed: {err}")
+            return
+        else:
+            event.log("Successfully migrated the database")
+
+        migration_version = DatabaseConfig.load(self.database_requirer).migration_version
+        self.peer_data[migration_version] = self._workload_service.version
+        event.log("Successfully updated migration version")
+
+    def _on_get_secret_key_action(self, event: ActionEvent) -> None:
+        if not self.django_secret.is_ready:
+            event.fail(
+                "The Django secret key is not ready yet. Please check if the Juju secret has been created successfully."
+            )
+            return
+
+        secret_key = self.django_secret[DjangoSecretKey.LABEL]
+        event.log("Successfully fetched the Django secret key")
+        event.set_results({"secret-key": secret_key})
 
 
 if __name__ == "__main__":

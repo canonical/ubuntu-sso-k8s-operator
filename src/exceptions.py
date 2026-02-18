@@ -8,3 +8,11 @@ class CharmError(Exception):
 
 class PebbleServiceError(CharmError):
     """Error for pebble related operations."""
+
+
+class MigrationError(CharmError):
+    """Error for database migration."""
+
+
+class StatefulSetError(CharmError):
+    """Error for StatefulSet related operations."""

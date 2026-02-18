@@ -7,9 +7,9 @@ from collections import ChainMap
 from ops import Container, ModelError, Unit
 from ops.pebble import Layer, LayerDict
 
-from configs import ConfigFile
+from cli import CommandLine
+from configs import ContainerFile
 from constants import (
-    CONFIG_FILE_PATH,
     PEBBLE_CHECK_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
@@ -54,8 +54,32 @@ class WorkloadService:
     """Workload service abstraction running in a Juju unit."""
 
     def __init__(self, unit: Unit) -> None:
+        self._version = ""
+
         self._unit: Unit = unit
         self._container: Container = unit.get_container(WORKLOAD_CONTAINER)
+        self._cli = CommandLine(self._container)
+
+    @property
+    def version(self) -> str:
+        if self._version:
+            return self._version
+
+        self._version = self._cli.get_application_version() or ""
+        return self._version
+
+    @version.setter
+    def version(self, version: str) -> None:
+        if not version:
+            return
+
+        try:
+            self._unit.set_workload_version(version)
+        except Exception as e:
+            logger.error("Failed to set workload version: %s", e)
+            return
+
+        self._version = version
 
     @property
     def is_running(self) -> bool:
@@ -90,13 +114,21 @@ class PebbleService:
         self._container = unit.get_container(WORKLOAD_CONTAINER)
         self._layer_dict: LayerDict = PEBBLE_LAYER_DICT
 
-    def plan(self, layer: Layer, config_file: ConfigFile) -> None:
+    def plan(self, layer: Layer, *container_files: ContainerFile) -> None:
         self._container.add_layer(WORKLOAD_SERVICE, layer, combine=True)
 
-        current_config_file = ConfigFile.from_workload_container(self._container)
+        restart_needed = False
+        for container_file in container_files:
+            current = container_file.from_workload_container(self._container)
+
+            if container_file != current:
+                self._container.push(
+                    container_file.file_path, container_file.content, make_dirs=True
+                )
+                restart_needed = True
+
         try:
-            if config_file != current_config_file:
-                self._container.push(CONFIG_FILE_PATH, config_file.content, make_dirs=True)
+            if restart_needed:
                 self._container.restart(WORKLOAD_SERVICE)
             else:
                 self._container.replan()

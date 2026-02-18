@@ -122,6 +122,7 @@ cython_debug/
 *.charm
 *.txt
 
+image.yaml
 README.md
 release-please-config.json
 

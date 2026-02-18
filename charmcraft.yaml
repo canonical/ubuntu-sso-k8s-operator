@@ -15,6 +15,7 @@ description: |
 
 assumes:
   - juju >= 3.6
+  - k8s-api
 
 peers:
   peer:
@@ -163,7 +164,7 @@ config:
       type: secret
       description: |
         The Juju secret ID (prefixed by "secret:") containing the credentials for Google SAML.
-        The secret content MUST contain "public-cert" and "private-key" fields, each value is base64-encoded.
+        The secret content MUST contain "public-cert" and "private-key" fields.
     throttle_whitelist_email_regexp_list:
       type: string
       default: "[]"
@@ -207,6 +208,17 @@ config:
         automatically deduced from it).
         See https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
       type: string
+
+actions:
+  run-migration:
+    description: Run database migrations.
+    parameters:
+      timeout:
+        description: Timeout (seconds) for the migration process.
+        type: number
+        default: 120
+  get-secret-key:
+    description: Get the Django key used by the application to encrypt sensitive data
 
 parts:
   charm:

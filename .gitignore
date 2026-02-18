@@ -1,6 +1,8 @@
+# Project-specific
 *.charm
 .idea/
 .vscode/
+image.yaml
 
 ### Python template
 # Byte-compiled / optimized / DLL files

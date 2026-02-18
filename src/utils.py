@@ -54,6 +54,10 @@ def database_resource_is_created(charm: "UbuntuSSOCharm") -> bool:
     return charm.database_requirer.is_resource_created()
 
 
+def migration_is_ready(charm: "UbuntuSSOCharm") -> bool:
+    return not charm.migration_needed
+
+
 # Condition failure causes early return without doing anything
 NOOP_CONDITIONS: tuple[Condition, ...] = (
     peer_integration_exists,
