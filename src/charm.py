@@ -12,6 +12,11 @@ from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseEndpointsChangedEvent,
     DatabaseRequires,
 )
+from charms.traefik_k8s.v2.ingress import (
+    IngressPerAppReadyEvent,
+    IngressPerAppRequirer,
+    IngressPerAppRevokedEvent,
+)
 from lightkube import Client
 from ops import (
     CollectStatusEvent,
@@ -41,11 +46,13 @@ from configs import (
 from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
+    INGRESS_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
+    UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
 from exceptions import MigrationError, PebbleServiceError
-from integrations import DatabaseConfig, PeerData
+from integrations import DatabaseConfig, IngressIntegration, PeerData
 from services import PebbleService, WorkloadService
 from utils import (
     EVENT_DEFER_CONDITIONS,
@@ -108,6 +115,23 @@ class UbuntuSSOCharm(CharmBase):
             self._on_database_relation_broken,
         )
 
+        # Ingress integration
+        self.ingress_requirer = IngressPerAppRequirer(
+            self,
+            relation_name=INGRESS_INTEGRATION_NAME,
+            port=UBUNTU_SSO_SERVER_HTTP_PORT,
+            strip_prefix=True,
+        )
+        self.ingress_integration = IngressIntegration(self.ingress_requirer)
+        self.framework.observe(
+            self.ingress_requirer.on.ready,
+            self._on_ingress_ready,
+        )
+        self.framework.observe(
+            self.ingress_requirer.on.revoked,
+            self._on_ingress_revoked,
+        )
+
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
         self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
@@ -125,7 +149,7 @@ class UbuntuSSOCharm(CharmBase):
 
     @property
     def _pebble_layer(self) -> Layer:
-        return self._pebble_service.render_pebble_layer()
+        return self._pebble_service.render_pebble_layer(self.ingress_integration)
 
     @property
     def config_files(self) -> Iterable[ContainerFile]:
@@ -135,6 +159,7 @@ class UbuntuSSOCharm(CharmBase):
                 self.charm_config,
                 database_config,
                 self.django_secret,
+                self.ingress_integration,
             ),
             GoogleSAMLCert.from_sources(self.charm_config),
             GoogleSAMLKey.from_sources(self.charm_config),
@@ -201,6 +226,12 @@ class UbuntuSSOCharm(CharmBase):
         self._holistic_handler(event)
 
     def _on_database_relation_broken(self, event: RelationBrokenEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_ingress_ready(self, event: IngressPerAppReadyEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
         self._holistic_handler(event)
 
     def _on_collect_status(self, event: CollectStatusEvent) -> None:

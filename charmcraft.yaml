@@ -36,6 +36,10 @@ requires:
     interface: postgresql_client
     limit: 1
     optional: false
+  ingress:
+    interface: ingress
+    limit: 1
+    optional: false
 
 config:
   options:

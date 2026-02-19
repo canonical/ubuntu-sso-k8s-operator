@@ -17,3 +17,4 @@ CONFIG_FILE_PATH = CONFIG_DIR_PATH / "settings.py"
 # Integration constants
 PEER_INTEGRATION_NAME = "peer"
 DATABASE_INTEGRATION_NAME = "database"
+INGRESS_INTEGRATION_NAME = "ingress"
