@@ -40,6 +40,10 @@ requires:
     interface: ingress
     limit: 1
     optional: false
+  public-route:
+    interface: traefik_route
+    limit: 1
+    optional: false
 
 config:
   options:
