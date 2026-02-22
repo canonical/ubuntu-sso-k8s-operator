@@ -8,7 +8,6 @@ EnvVars: TypeAlias = Mapping[str, str | bool]
 DEFAULT_CONTAINER_ENV = {
     "DJANGO_SETTINGS_MODULE": "django_project.settings",
     "PYTHONPATH": "/app:/app/src",
-    "SSO_LOGS_DIR": "/app/logs",
 }
 
 
