@@ -12,6 +12,12 @@ from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseEndpointsChangedEvent,
     DatabaseRequires,
 )
+from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
+from charms.traefik_k8s.v2.ingress import (
+    IngressPerAppReadyEvent,
+    IngressPerAppRequirer,
+    IngressPerAppRevokedEvent,
+)
 from lightkube import Client
 from ops import (
     CollectStatusEvent,
@@ -19,6 +25,7 @@ from ops import (
     HookEvent,
     LeaderElectedEvent,
     PebbleReadyEvent,
+    RelationJoinedEvent,
     StartEvent,
     UpdateStatusEvent,
 )
@@ -41,11 +48,14 @@ from configs import (
 from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
+    INGRESS_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
+    PUBLIC_ROUTE_INTEGRATION_NAME,
+    UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
 from exceptions import MigrationError, PebbleServiceError
-from integrations import DatabaseConfig, PeerData
+from integrations import DatabaseConfig, IngressIntegration, PeerData, PublicRouteIntegration
 from services import PebbleService, WorkloadService
 from utils import (
     EVENT_DEFER_CONDITIONS,
@@ -108,6 +118,44 @@ class UbuntuSSOCharm(CharmBase):
             self._on_database_relation_broken,
         )
 
+        # Ingress integration
+        self.ingress_requirer = IngressPerAppRequirer(
+            self,
+            relation_name=INGRESS_INTEGRATION_NAME,
+            port=UBUNTU_SSO_SERVER_HTTP_PORT,
+            strip_prefix=True,
+        )
+        self.ingress_integration = IngressIntegration(self.ingress_requirer)
+        self.framework.observe(
+            self.ingress_requirer.on.ready,
+            self._on_ingress_ready,
+        )
+        self.framework.observe(
+            self.ingress_requirer.on.revoked,
+            self._on_ingress_revoked,
+        )
+
+        # Public route integration
+        self.public_route_requirer = TraefikRouteRequirer(
+            self,
+            relation=self.model.get_relation(PUBLIC_ROUTE_INTEGRATION_NAME),
+            relation_name=PUBLIC_ROUTE_INTEGRATION_NAME,
+            raw=True,
+        )
+        self.public_route_integration = PublicRouteIntegration(self.public_route_requirer)
+        self.framework.observe(
+            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_joined,
+            self._on_public_route_changed,
+        )
+        self.framework.observe(
+            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_changed,
+            self._on_public_route_changed,
+        )
+        self.framework.observe(
+            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_broken,
+            self._on_public_route_broken,
+        )
+
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
         self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
@@ -125,7 +173,9 @@ class UbuntuSSOCharm(CharmBase):
 
     @property
     def _pebble_layer(self) -> Layer:
-        return self._pebble_service.render_pebble_layer()
+        return self._pebble_service.render_pebble_layer(
+            self.public_route_integration,
+        )
 
     @property
     def config_files(self) -> Iterable[ContainerFile]:
@@ -135,6 +185,7 @@ class UbuntuSSOCharm(CharmBase):
                 self.charm_config,
                 database_config,
                 self.django_secret,
+                self.public_route_integration,
             ),
             GoogleSAMLCert.from_sources(self.charm_config),
             GoogleSAMLKey.from_sources(self.charm_config),
@@ -201,6 +252,34 @@ class UbuntuSSOCharm(CharmBase):
         self._holistic_handler(event)
 
     def _on_database_relation_broken(self, event: RelationBrokenEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_ingress_ready(self, event: IngressPerAppReadyEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_public_route_changed(self, event: RelationJoinedEvent | RelationChangedEvent) -> None:
+        # This is needed due to how traefik_route lib handles the event
+        self.public_route_requirer._relation = event.relation
+
+        if not self.public_route_requirer.is_ready():
+            return
+
+        if self.unit.is_leader():
+            public_route_config = self.public_route_integration.config
+            self.public_route_requirer.submit_to_traefik(public_route_config)
+
+        self._holistic_handler(event)
+
+    def _on_public_route_broken(self, event: RelationBrokenEvent) -> None:
+        if self.unit.is_leader():
+            logger.info("This application no longer has public-route integration")
+
+        # This is needed due to how traefik_route lib handles the event
+        self.public_route_requirer._relation = event.relation
+
         self._holistic_handler(event)
 
     def _on_collect_status(self, event: CollectStatusEvent) -> None:

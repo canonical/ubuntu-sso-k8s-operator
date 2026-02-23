@@ -2,15 +2,23 @@
 # See LICENSE file for licensing details.
 
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any, KeysView, TypeAlias
+from urllib.parse import urlparse
 
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
+from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
+from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
+from jinja2 import Template
 from ops import Model
 from typing_extensions import Self
 
 from configs import ServiceConfigs
-from constants import PEER_INTEGRATION_NAME
+from constants import PEER_INTEGRATION_NAME, UBUNTU_SSO_SERVER_HTTP_PORT
+from env_vars import EnvVars
+
+logger = logging.getLogger(__name__)
 
 JsonSerializable: TypeAlias = dict[str, Any] | list[Any] | int | str | float | bool | None
 
@@ -85,3 +93,97 @@ class DatabaseConfig:
             password=integration_data.get("password", ""),
             migration_version=f"migration_version_{integration_id}",
         )
+
+
+class IngressIntegration:
+    def __init__(self, requirer: IngressPerAppRequirer) -> None:
+        self.ingress_requirer = requirer
+        self._charm = requirer.charm
+
+    @property
+    def url(self) -> str:
+        return self.ingress_requirer.url if self.ingress_requirer.is_ready() else ""
+
+    def to_service_configs(self) -> ServiceConfigs:
+        hostnames = [f"{self._charm.app.name}.{self._charm.model.name}.svc.cluster.local"]
+
+        if url := self.url:
+            parsed_url = urlparse(url)
+            if hostname := parsed_url.hostname:
+                hostnames.append(hostname)
+
+        return {
+            "hostnames": hostnames,
+        }
+
+    def to_env_vars(self) -> EnvVars:
+        if not (url := self.url):
+            return {
+                "SSO_ROOT_URL": (
+                    f"http://{self._charm.app.name}.{self._charm.model.name}.svc.cluster.local:"
+                    f"{UBUNTU_SSO_SERVER_HTTP_PORT}"
+                ),
+            }
+
+        parsed_url = urlparse(url)
+        return {
+            "SSO_ROOT_URL": f"{parsed_url.scheme}://{parsed_url.netloc}",
+        }
+
+
+class PublicRouteIntegration:
+    def __init__(self, requirer: TraefikRouteRequirer) -> None:
+        self.requirer = requirer
+        self._charm = requirer._charm
+
+    @property
+    def url(self) -> str:
+        if not (external_host := self.requirer.external_host):
+            return ""
+
+        external_endpoint = f"{self.requirer.scheme}://{external_host}"
+        return external_endpoint
+
+    @property
+    def config(self) -> dict:
+        if not self.url:
+            return {}
+
+        with open("templates/public-route.j2", "r") as file:
+            template = Template(file.read())
+
+        model, app = self._charm.model.name, self._charm.app.name
+        external_host = urlparse(self.url).hostname
+        return json.loads(
+            template.render(
+                model=model,
+                app=app,
+                port=UBUNTU_SSO_SERVER_HTTP_PORT,
+                external_host=external_host,
+            )
+        )
+
+    def to_service_configs(self) -> ServiceConfigs:
+        hostnames = [f"{self._charm.app.name}.{self._charm.model.name}.svc.cluster.local"]
+
+        if url := self.url:
+            parsed_url = urlparse(url)
+            if hostname := parsed_url.hostname:
+                hostnames.append(hostname)
+
+        return {
+            "hostnames": hostnames,
+        }
+
+    def to_env_vars(self) -> EnvVars:
+        if not (url := self.url):
+            return {
+                "SSO_ROOT_URL": (
+                    f"http://{self._charm.app.name}.{self._charm.model.name}.svc.cluster.local:"
+                    f"{UBUNTU_SSO_SERVER_HTTP_PORT}"
+                ),
+            }
+
+        return {
+            "SSO_ROOT_URL": url,
+        }
