@@ -47,6 +47,12 @@ requires:
 
 config:
   options:
+    dev:
+      type: boolean
+      description: |
+        This is required if HTTPS is not used for the ingress, to allow the application to work without HTTPS.
+        It MUST NOT be enabled in production environments.
+      default: False
     recaptcha:
       type: secret
       description: |

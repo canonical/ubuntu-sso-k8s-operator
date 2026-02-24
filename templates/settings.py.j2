@@ -3,15 +3,9 @@
 #}
 
 import base64
-import os
 
-{# --- Derived helpers ----------------------------------------------------- #}
 {% set port = 8000 %}
-
-{# --- Process environment ------------------------------------------------- #}
-{#os.environ["SSO_HOST_DIR"] = "{{ hostdir }}"#}
-{#os.environ.setdefault("SSO_LOGS_DIR", "{{ logs_dir }}")#}
-{#os.environ.setdefault("SSO_ROOT_URL", "https://{{ hostname }}")#}
+{% set DEV = (dev | default('False') | string | lower) in ('true', 'yes', '1') %}
 
 {# Import base settings then override below #}
 from django_project.settings_base import *
@@ -26,7 +20,7 @@ ALLOWED_HOSTS = [
 {%- endfor %}
 ]
 
-API_HOST = "http://localhost:{{ port }}"
+API_HOST = "http://127.0.0.1:{{ port }}"
 SECRET_KEY = "{{ secret_key }}"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTOCOL", "https")
 
@@ -59,6 +53,9 @@ except ImportError:
     from Crypto.PublicKey import RSA
     CRYPTO_SSO_PRIVKEY = RSA.importKey(_crypto_sso_raw)
 {%- endif %}
+
+{# --- CSRF Cookie ------------------------------------------------------- #}
+CSRF_COOKIE_SECURE = not {{ 'True' if DEV else 'False' }}
 
 {# --- Database ----------------------------------------------------------- #}
 DATABASES["default"]["HOST"] = "{{ db_host }}"
@@ -119,6 +116,10 @@ SAML2IDP_REMOTES = {{ saml_remotes }}
 SAML2IDP_CONFIG["certificate_file"] = "/etc/google_saml_cert.pem"
 SAML2IDP_CONFIG["private_key_file"] = "/etc/google_saml_key.pem"
 {%- endif %}
+
+{# --- Session Cookie ----------------------------------------------------- #}
+SESSION_COOKIE_SECURE = not {{ 'True' if DEV else 'False' }}
+SESSION_COOKIE_SAMESITE = "None" if SESSION_COOKIE_SECURE else ""
 
 {# --- Throttling / abuse prevention ------------------------------------- #}
 THROTTLE_WHITELIST_EMAIL_REGEXP_LIST = {{ throttle_whitelist_email_regexp_list }}
