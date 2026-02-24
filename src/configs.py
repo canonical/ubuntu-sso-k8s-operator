@@ -159,6 +159,7 @@ class CharmConfig:
     """A class representing the data source of charm configurations."""
 
     CONFIGS = {
+        "dev",
         "http_captcha_proxy",
         "https_captcha_proxy",
         "combine",
