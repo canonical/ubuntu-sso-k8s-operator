@@ -6,7 +6,12 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, TypeVar
 
 from ops import CharmBase
 
-from constants import DATABASE_INTEGRATION_NAME, PEER_INTEGRATION_NAME, WORKLOAD_CONTAINER
+from constants import (
+    CACHE_INTEGRATION_NAME,
+    DATABASE_INTEGRATION_NAME,
+    PEER_INTEGRATION_NAME,
+    WORKLOAD_CONTAINER,
+)
 
 if TYPE_CHECKING:
     from charm import UbuntuSSOCharm
@@ -40,6 +45,7 @@ def integration_existence(integration_name: str) -> Condition:
 
 peer_integration_exists = integration_existence(PEER_INTEGRATION_NAME)
 database_integration_exists = integration_existence(DATABASE_INTEGRATION_NAME)
+cache_integration_exists = integration_existence(CACHE_INTEGRATION_NAME)
 
 
 def container_connectivity(charm: CharmBase) -> bool:
@@ -61,6 +67,8 @@ def migration_is_ready(charm: "UbuntuSSOCharm") -> bool:
 # Condition failure causes early return without doing anything
 NOOP_CONDITIONS: tuple[Condition, ...] = (
     peer_integration_exists,
+    database_integration_exists,
+    database_resource_is_created,
     secrets_is_ready,
 )
 

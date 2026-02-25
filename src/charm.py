@@ -5,12 +5,17 @@
 """A Juju charm for Ubuntu SSO."""
 
 import logging
-from typing import Any, Iterable
+from typing import Any, Iterable, TypeVar
 
 from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseCreatedEvent,
     DatabaseEndpointsChangedEvent,
     DatabaseRequires,
+)
+from charms.redis_k8s.v0.redis import (
+    RedisRelationCharmEvents,
+    RedisRelationUpdatedEvent,
+    RedisRequires,
 )
 from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
 from charms.traefik_k8s.v2.ingress import (
@@ -22,7 +27,7 @@ from lightkube import Client
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
-    HookEvent,
+    EventBase,
     LeaderElectedEvent,
     PebbleReadyEvent,
     RelationJoinedEvent,
@@ -46,6 +51,7 @@ from configs import (
     StatefulSetResource,
 )
 from constants import (
+    CACHE_INTEGRATION_NAME,
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
     INGRESS_INTEGRATION_NAME,
@@ -55,11 +61,18 @@ from constants import (
     WORKLOAD_CONTAINER,
 )
 from exceptions import MigrationError, PebbleServiceError
-from integrations import DatabaseConfig, IngressIntegration, PeerData, PublicRouteIntegration
+from integrations import (
+    CacheIntegration,
+    DatabaseConfig,
+    IngressIntegration,
+    PeerData,
+    PublicRouteIntegration,
+)
 from services import PebbleService, WorkloadService
 from utils import (
     EVENT_DEFER_CONDITIONS,
     NOOP_CONDITIONS,
+    cache_integration_exists,
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
@@ -70,8 +83,12 @@ from utils import (
 
 logger = logging.getLogger(__name__)
 
+HookEventType = TypeVar("HookEventType", bound=EventBase)
+
 
 class UbuntuSSOCharm(CharmBase):
+    on = RedisRelationCharmEvents()
+
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
@@ -156,6 +173,11 @@ class UbuntuSSOCharm(CharmBase):
             self._on_public_route_broken,
         )
 
+        # Cache integration
+        self.cache_requirer = RedisRequires(self, relation_name=CACHE_INTEGRATION_NAME)
+        self.cache_integration = CacheIntegration(self.cache_requirer)
+        self.framework.observe(self.on.redis_relation_updated, self._on_redis_relation_updated)
+
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
         self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
@@ -186,6 +208,7 @@ class UbuntuSSOCharm(CharmBase):
                 database_config,
                 self.django_secret,
                 self.public_route_integration,
+                self.cache_integration,
             ),
             GoogleSAMLCert.from_sources(self.charm_config),
             GoogleSAMLKey.from_sources(self.charm_config),
@@ -282,6 +305,9 @@ class UbuntuSSOCharm(CharmBase):
 
         self._holistic_handler(event)
 
+    def _on_redis_relation_updated(self, event: RedisRelationUpdatedEvent) -> None:
+        self._holistic_handler(event)
+
     def _on_collect_status(self, event: CollectStatusEvent) -> None:
         if not (can_connect := container_connectivity(self)):
             event.add_status(WaitingStatus("Container is not connected yet"))
@@ -294,6 +320,9 @@ class UbuntuSSOCharm(CharmBase):
 
         if not database_resource_is_created(self):
             event.add_status(WaitingStatus("Waiting for database creation"))
+
+        if not cache_integration_exists(self):
+            event.add_status(BlockedStatus(f"Missing integration {CACHE_INTEGRATION_NAME}"))
 
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
@@ -313,7 +342,7 @@ class UbuntuSSOCharm(CharmBase):
 
         event.add_status(ActiveStatus())
 
-    def _holistic_handler(self, event: HookEvent) -> None:
+    def _holistic_handler(self, event: HookEventType) -> None:
         if not self.django_secret.is_ready:
             self.django_secret.create()
 

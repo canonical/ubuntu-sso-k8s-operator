@@ -24,6 +24,9 @@ API_HOST = "http://127.0.0.1:{{ port }}"
 SECRET_KEY = "{{ secret_key }}"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTOCOL", "https")
 
+{# --- CACHE -------------------------------------------------------------- #}
+CACHES['default']['LOCATION'] = ["{{ cache_location }}"]
+
 {# --- CAPTCHA ------------------------------------------------------------ #}
 CAPTCHA_PRIVATE_KEY = "{{ recaptcha.get('private-key', '') }}"
 CAPTCHA_PUBLIC_KEY = "{{ recaptcha.get('public-key', '') }}"
