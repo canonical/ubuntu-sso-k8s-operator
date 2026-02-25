@@ -8,6 +8,7 @@ from typing import Any, KeysView, TypeAlias
 from urllib.parse import urlparse
 
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
+from charms.redis_k8s.v0.redis import RedisRequires
 from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from jinja2 import Template
@@ -186,4 +187,14 @@ class PublicRouteIntegration:
 
         return {
             "SSO_ROOT_URL": url,
+        }
+
+
+class CacheIntegration:
+    def __init__(self, requirer: RedisRequires) -> None:
+        self.requirer = requirer
+
+    def to_service_configs(self) -> ServiceConfigs:
+        return {
+            "cache_location": self.requirer.url or "redis://127.0.0.1:6379",
         }
