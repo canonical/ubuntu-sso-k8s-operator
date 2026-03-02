@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import datetime
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Callable, Optional, TypeVar
 
@@ -74,3 +75,7 @@ NOOP_CONDITIONS: tuple[Condition, ...] = (
 
 # Condition failure causes early return with corresponding event deferred
 EVENT_DEFER_CONDITIONS: tuple[Condition, ...] = (container_connectivity,)
+
+
+def utcnow() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

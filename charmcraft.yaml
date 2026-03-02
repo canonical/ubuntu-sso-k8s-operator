@@ -230,13 +230,60 @@ config:
 actions:
   run-migration:
     description: Run database migrations.
-    parameters:
+    params:
       timeout:
         description: Timeout (seconds) for the migration process.
         type: number
         default: 120
   get-secret-key:
-    description: Get the Django key used by the application to encrypt sensitive data
+    description: Get the Django key used by the application to encrypt sensitive data.
+  clean-auth-tokens:
+    description: Clean authentication tokens older than the specified number of days.
+    params:
+      older-than:
+        type: integer
+        description: The threshold of days.
+        default: 32
+      dry-run:
+        type: boolean
+        description: Don't delete any tokens, just report what would be deleted with the given threshold.
+        default: False
+  clean-sessions:
+    description: Clean Django sessions in batches.
+    params:
+      batch-size:
+        type: integer
+        description: The batch size.
+        default: 10000
+  clean-nonces:
+    description: Clean nonces in batches.
+    params:
+      batch-size:
+        type: integer
+        description: The batch size.
+        default: 10000
+  clean-testdata:
+    description: |
+      Deletes test accounts matching the configured test email pattern, older than the chosen date.
+    params:
+      batch-size:
+        type: integer
+        description: The batch size.
+        default: 10000
+      date-created:
+        type: string
+        description: The chosen date (YYYY-MM-DD).
+  check-unverified-accounts:
+    description: |
+      Verifies there are no suspended accounts without verified emails older than the threshold.
+  suspend-unverified-accounts:
+    description: |
+      Notifies owners of unverified accounts about upcoming suspension,
+      and suspends accounts past the threshold.
+  delete-suspended-accounts:
+    description: |
+      Notifies owners of suspended unverified accounts about upcoming deletion,
+      and deletes accounts past the threshold.
 
 parts:
   charm:
