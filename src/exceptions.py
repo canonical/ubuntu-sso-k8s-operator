@@ -6,13 +6,21 @@ class CharmError(Exception):
     """Base class for custom charm errors."""
 
 
+class StatefulSetError(CharmError):
+    """Error for StatefulSet related operations."""
+
+
 class PebbleServiceError(CharmError):
     """Error for pebble related operations."""
 
 
-class MigrationError(CharmError):
+class CommandLineError(CharmError):
+    """Error for command line operations."""
+
+
+class MigrationError(CommandLineError):
     """Error for database migration."""
 
 
-class StatefulSetError(CharmError):
-    """Error for StatefulSet related operations."""
+class UnverifiedAccountFoundError(CommandLineError):
+    """Error for found unverified accounts."""

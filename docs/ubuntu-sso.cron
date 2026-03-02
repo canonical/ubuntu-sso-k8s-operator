@@ -1,0 +1,32 @@
+# -----------------------------------------------------------------------------
+# Ubuntu SSO Django Application - Maintenance CronJobs Template
+
+# File: /etc/cron.d/ubuntu-sso
+# Format: [minute] [hour] [day] [month] [weekday] [user] [command]
+
+# Note: replace any fields if necessary.
+# -----------------------------------------------------------------------------
+
+# Set to an email address to receive cron job output
+MAILTO=""
+
+# Hourly: Delete expired django_session rows
+0 * * * * ubuntu /snap/bin/juju run ubuntu-sso/leader clean-sessions
+
+# Daily at 00:00: Delete authentication tokens older than 32 days
+0 0 * * * ubuntu /snap/bin/juju run ubuntu-sso/leader clean-auth-tokens older-than=32
+
+# Daily at 01:00: Delete expired OpenID nonce rows
+0 1 * * * ubuntu /snap/bin/juju run ubuntu-sso/leader clean-nonces
+
+# Daily at 02:00: Delete test accounts older than today
+0 2 * * * ubuntu /snap/bin/juju run ubuntu-sso/leader clean-testdata
+
+# Daily at 03:00: Check unverified account consistency
+0 3 * * * ubuntu /snap/bin/juju run ubuntu-sso/leader check-unverified-accounts
+
+# Daily at 04:00: Suspend unverified accounts past the threshold
+0 4 * * * ubuntu /snap/bin/juju run ubuntu-sso/leader suspend-unverified-accounts
+
+# Daily at 05:00: Delete suspended unverified accounts past threshold
+0 5 * * * ubuntu /snap/bin/juju run ubuntu-sso/leader delete-suspended-accounts

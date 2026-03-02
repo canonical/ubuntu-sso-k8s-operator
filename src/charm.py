@@ -60,7 +60,12 @@ from constants import (
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
-from exceptions import MigrationError, PebbleServiceError
+from exceptions import (
+    CommandLineError,
+    MigrationError,
+    PebbleServiceError,
+    UnverifiedAccountFoundError,
+)
 from integrations import (
     CacheIntegration,
     DatabaseConfig,
@@ -79,6 +84,7 @@ from utils import (
     migration_is_ready,
     peer_integration_exists,
     secrets_is_ready,
+    utcnow,
 )
 
 logger = logging.getLogger(__name__)
@@ -181,6 +187,19 @@ class UbuntuSSOCharm(CharmBase):
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
         self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
+        self.framework.observe(self.on.clean_auth_tokens_action, self._on_clean_auth_tokens_action)
+        self.framework.observe(self.on.clean_sessions_action, self._on_clean_sessions_action)
+        self.framework.observe(self.on.clean_nonces_action, self._on_clean_nonces_action)
+        self.framework.observe(self.on.clean_testdata_action, self._on_clean_testdata_action)
+        self.framework.observe(
+            self.on.check_unverified_accounts_action, self._on_check_unverified_accounts_action
+        )
+        self.framework.observe(
+            self.on.suspend_unverified_accounts_action, self._on_suspend_unverified_accounts_action
+        )
+        self.framework.observe(
+            self.on.delete_suspended_accounts_action, self._on_delete_suspended_accounts_action
+        )
 
     @property
     def migration_needed(self) -> bool:
@@ -400,6 +419,258 @@ class UbuntuSSOCharm(CharmBase):
         secret_key = self.django_secret[DjangoSecretKey.LABEL]
         event.log("Successfully fetched the Django secret key")
         event.set_results({"secret-key": secret_key})
+
+    def _on_clean_auth_tokens_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error(
+                "Failed to clean the authentication tokens: Only the leader unit can run this action"
+            )
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error(
+                "Failed to clean the authentication tokens: Container is not connected yet"
+            )
+            event.fail()
+            return
+
+        started_at = utcnow()
+        older_than = event.params.get("older-than")
+        dry_run = event.params.get("dry-run")
+
+        logger.info(
+            "Started cleaning the authentication tokens older than %s days (dry-run=%s)",
+            older_than,
+            dry_run,
+        )
+
+        try:
+            result = self._cli.clean_auth_tokens(older_than=older_than, dry_run=dry_run)
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info(
+            "Successfully cleaned the authentication tokens older than %s days (dry-run=%s)",
+            older_than,
+            dry_run,
+        )
+
+        event.set_results({
+            "action": "clean-auth-tokens",
+            "status": "completed",
+            "dry-run": dry_run,
+            "message": result,
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
+
+    def _on_clean_sessions_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error("Failed to clean the sessions: Only the leader unit can run this action")
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error("Failed to clean the sessions: Container is not connected yet")
+            event.fail()
+            return
+
+        started_at = utcnow()
+        batch_size = event.params.get("batch-size")
+
+        logger.info("Started cleaning the sessions with batch size %s", batch_size)
+
+        try:
+            self._cli.clean_sessions(batch_size=batch_size)
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info("Successfully cleaned the sessions with batch size %s", batch_size)
+
+        event.set_results({
+            "action": "clean-sessions",
+            "status": "completed",
+            "batch-size": batch_size,
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
+
+    def _on_clean_nonces_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error("Failed to clean the nonces: Only the leader unit can run this action")
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error("Failed to clean the nonces: Container is not connected yet")
+            event.fail()
+            return
+
+        started_at = utcnow()
+        batch_size = event.params.get("batch-size")
+
+        logger.info("Started cleaning the nonces with batch size %s", batch_size)
+
+        try:
+            self._cli.clean_nonces(batch_size=batch_size)
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info("Successfully cleaned the nonces with batch size %s", batch_size)
+
+        event.set_results({
+            "action": "clean-nonces",
+            "status": "completed",
+            "batch-size": batch_size,
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
+
+    def _on_clean_testdata_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error("Failed to clean the test data: Only the leader unit can run this action")
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error("Failed to clean the test data: Container is not connected yet")
+            event.fail()
+            return
+
+        started_at = utcnow()
+        batch_size = event.params.get("batch-size")
+        date_created = event.params.get("date-created")
+
+        logger.info(
+            "Started cleaning the test data with batch size %s and older than %s",
+            batch_size,
+            date_created,
+        )
+
+        try:
+            self._cli.clean_test_data(batch_size=batch_size, date_created=date_created)
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info(
+            "Successfully cleaned the test data with batch size %s and older than %s",
+            batch_size,
+            date_created,
+        )
+
+        event.set_results({
+            "action": "clean-testdata",
+            "status": "completed",
+            "batch-size": batch_size,
+            "date-created": date_created,
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
+
+    def _on_check_unverified_accounts_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error(
+                "Failed to check unverified accounts: Only the leader unit can run this action"
+            )
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error("Failed to check unverified accounts: Container is not connected yet")
+            event.fail()
+            return
+
+        started_at = utcnow()
+        message = "No unverified accounts older than the threshold were found."
+
+        logger.info("Started checking for unverified accounts")
+
+        try:
+            self._cli.check_unverified_accounts()
+        except UnverifiedAccountFoundError as err:
+            message = str(err)
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info("Successfully checked for unverified accounts")
+
+        event.set_results({
+            "action": "check-unverified-accounts",
+            "status": "completed",
+            "message": message,
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
+
+    def _on_suspend_unverified_accounts_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error(
+                "Failed to suspend unverified accounts: Only the leader unit can run this action"
+            )
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error("Failed to suspend unverified accounts: Container is not connected yet")
+            event.fail()
+            return
+
+        started_at = utcnow()
+
+        logger.info("Started suspending unverified accounts")
+
+        try:
+            self._cli.suspend_unverified_accounts()
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info("Successfully suspended unverified accounts")
+
+        event.set_results({
+            "action": "suspend-unverified-accounts",
+            "status": "completed",
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
+
+    def _on_delete_suspended_accounts_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            logger.error(
+                "Failed to delete suspended accounts: Only the leader unit can run this action"
+            )
+            event.fail()
+            return
+
+        if not container_connectivity(self):
+            logger.error("Failed to delete suspended accounts: Container is not connected yet")
+            event.fail()
+            return
+
+        started_at = utcnow()
+
+        logger.info("Started deleting suspended accounts")
+
+        try:
+            self._cli.delete_suspended_accounts()
+        except CommandLineError:
+            event.fail()
+            return
+
+        logger.info("Successfully deleted suspended accounts")
+
+        event.set_results({
+            "action": "delete-suspended-accounts",
+            "status": "completed",
+            "started-at": started_at,
+            "completed-at": utcnow(),
+        })
 
 
 if __name__ == "__main__":
