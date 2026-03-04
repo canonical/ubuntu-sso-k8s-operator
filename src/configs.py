@@ -187,6 +187,9 @@ class CharmConfig:
         "twofactor_service_identifier",
         "throttle_whitelist_email_regexp_list",
         "admin_audit_emails_recipients",
+        "statsd_hostport",
+        "statsd_prefix",
+        "raven_sentry_dsn",
     }
 
     SECRET_CONFIGS = {
