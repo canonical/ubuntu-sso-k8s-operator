@@ -48,6 +48,9 @@ requires:
     interface: redis
     limit: 1
     optional: false
+  logging:
+    interface: loki_push_api
+    optional: true
 
 config:
   options:
