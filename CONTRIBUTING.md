@@ -59,6 +59,12 @@ charmcraft pack -v
 juju add-model dev
 # Enable DEBUG logging
 juju model-config logging-config="<root>=INFO;unit=DEBUG"
+# Create a YAML file with the following content to provide credentials for Juju to pull the image
+cat <<EOF > image.yaml
+registrypath: ghcr.io/canonical/ubuntu-sso:<tag>
+username: <username>
+password: <password>
+EOF
 # Deploy the charm
-juju deploy ./ubuntu-sso_ubuntu-*-amd64.charm --resource oci-image=$(yq eval '.resources.oci-image.upstream-source' charmcraft.yaml)
+juju deploy ./ubuntu-sso_ubuntu@22.04-amd64.charm --resource oci-image=./image.yaml --trust
 ```

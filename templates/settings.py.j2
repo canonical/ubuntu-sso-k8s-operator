@@ -139,8 +139,9 @@ ADMINAUDIT_EMAILS_RECIPIENTS = {{ admin_audit_emails_recipients }}
 
 {# --- Metrics (StatsD) --------------------------------------------------- #}
 {%- if statsd_configured %}
-STATSD_HOST = "{{ statsd_hostport.split(':')[0] }}"
-STATSD_PORT = {{ (statsd_hostport.split(':')[1]) | int }}
+{%- set statsd_host, statsd_port = statsd_hostport.rsplit(':', 1) %}
+STATSD_HOST = "{{ statsd_host }}"
+STATSD_PORT = {{ (statsd_port | int }}
 STATSD_PREFIX = "{{ statsd_prefix }}"
 {%- endif %}
 
