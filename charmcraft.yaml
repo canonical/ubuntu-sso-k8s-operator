@@ -48,6 +48,9 @@ requires:
     interface: redis
     limit: 1
     optional: false
+  logging:
+    interface: loki_push_api
+    optional: true
 
 config:
   options:
@@ -212,6 +215,18 @@ config:
       default: "[]"
       description: Python list of recipients for admin audit emails.
       content_type: python
+    statsd_hostport:
+      type: string
+      default: ""
+      description: The host and port of the StatsD server or Telegraf agent in "host:port" format.
+    statsd_prefix:
+      type: string
+      default: "ubuntu-sso"
+      description: The prefix for StatsD metrics emitted by the application.
+    raven_sentry_dsn:
+      type: string
+      default: ""
+      description: The DSN for Raven/Sentry error reporting.
     cpu:
       description: |
         K8s cpu resource limit, e.g. "1" or "500m". Default is unset (no limit). This value is used

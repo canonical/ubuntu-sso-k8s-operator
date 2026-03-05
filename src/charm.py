@@ -12,6 +12,7 @@ from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseEndpointsChangedEvent,
     DatabaseRequires,
 )
+from charms.loki_k8s.v1.loki_push_api import LogForwarder
 from charms.redis_k8s.v0.redis import (
     RedisRelationCharmEvents,
     RedisRelationUpdatedEvent,
@@ -55,6 +56,7 @@ from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
     INGRESS_INTEGRATION_NAME,
+    LOGGING_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_ROUTE_INTEGRATION_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
@@ -184,6 +186,9 @@ class UbuntuSSOCharm(CharmBase):
         self.cache_integration = CacheIntegration(self.cache_requirer)
         self.framework.observe(self.on.redis_relation_updated, self._on_redis_relation_updated)
 
+        # Logging integration
+        self._log_forwarder = LogForwarder(self, relation_name=LOGGING_INTEGRATION_NAME)
+
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
         self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
@@ -216,6 +221,7 @@ class UbuntuSSOCharm(CharmBase):
     def _pebble_layer(self) -> Layer:
         return self._pebble_service.render_pebble_layer(
             self.public_route_integration,
+            self.charm_config,
         )
 
     @property

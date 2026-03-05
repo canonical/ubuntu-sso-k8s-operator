@@ -5,6 +5,7 @@
 import base64
 
 {% set port = 8000 %}
+{% set statsd_configured = (statsd_hostport is string and (':' in statsd_hostport)) %}
 {% set DEV = (dev | default('False') | string | lower) in ('true', 'yes', '1') %}
 
 {# Import base settings then override below #}
@@ -135,3 +136,16 @@ TWOFACTOR_SERVICE_IDENT = "{{ twofactor_service_identifier }}"
 
 {# --- Admin / audit ------------------------------------------------------- #}
 ADMINAUDIT_EMAILS_RECIPIENTS = {{ admin_audit_emails_recipients }}
+
+{# --- Metrics (StatsD) --------------------------------------------------- #}
+{%- if statsd_configured %}
+{%- set statsd_host, statsd_port = statsd_hostport.rsplit(':', 1) %}
+STATSD_HOST = "{{ statsd_host }}"
+STATSD_PORT = {{ (statsd_port | int }}
+STATSD_PREFIX = "{{ statsd_prefix }}"
+{%- endif %}
+
+{# --- Error reporting (Sentry/Raven) ------------------------------------ #}
+{%- if raven_sentry_dsn %}
+RAVEN_CONFIG['dsn'] = "{{ raven_sentry_dsn }}"
+{%- endif %}
