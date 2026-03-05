@@ -17,6 +17,7 @@ from ops.pebble import PathError
 from typing_extensions import Self
 
 from constants import CONFIG_FILE_PATH
+from env_vars import EnvVars
 from exceptions import StatefulSetError
 from secret import Secrets
 
@@ -213,6 +214,15 @@ class CharmConfig:
         }
 
         return {**configs, **secret_configs}
+
+    def to_env_vars(self) -> EnvVars:
+        if not (statsd_hostport := self._config.get("statsd_hostport")):
+            return {}
+
+        statsd_prefix = self._config.get("statsd_prefix")
+        return {
+            "STATSD_DSN": f"udp://{statsd_hostport}/{statsd_prefix}",
+        }
 
 
 class DjangoSecretKey(Secrets):

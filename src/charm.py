@@ -221,6 +221,7 @@ class UbuntuSSOCharm(CharmBase):
     def _pebble_layer(self) -> Layer:
         return self._pebble_service.render_pebble_layer(
             self.public_route_integration,
+            self.charm_config,
         )
 
     @property
