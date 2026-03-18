@@ -23,7 +23,7 @@ ALLOWED_HOSTS = [
 
 API_HOST = "http://127.0.0.1:{{ port }}"
 SECRET_KEY = "{{ secret_key }}"
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTOCOL", "https")
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 {# --- CACHE -------------------------------------------------------------- #}
 CACHES['default']['LOCATION'] = ["{{ cache_location }}"]
@@ -123,7 +123,7 @@ SAML2IDP_CONFIG["private_key_file"] = "/etc/google_saml_key.pem"
 
 {# --- Session Cookie ----------------------------------------------------- #}
 SESSION_COOKIE_SECURE = not {{ 'True' if DEV else 'False' }}
-SESSION_COOKIE_SAMESITE = "None" if SESSION_COOKIE_SECURE else ""
+SESSION_COOKIE_SAMESITE = "None" if SESSION_COOKIE_SECURE else None
 
 {# --- Throttling / abuse prevention ------------------------------------- #}
 THROTTLE_WHITELIST_EMAIL_REGEXP_LIST = {{ throttle_whitelist_email_regexp_list }}
@@ -141,7 +141,7 @@ ADMINAUDIT_EMAILS_RECIPIENTS = {{ admin_audit_emails_recipients }}
 {%- if statsd_configured %}
 {%- set statsd_host, statsd_port = statsd_hostport.rsplit(':', 1) %}
 STATSD_HOST = "{{ statsd_host }}"
-STATSD_PORT = {{ (statsd_port | int }}
+STATSD_PORT = {{ statsd_port | int }}
 STATSD_PREFIX = "{{ statsd_prefix }}"
 {%- endif %}
 
