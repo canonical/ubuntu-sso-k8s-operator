@@ -227,19 +227,15 @@ config:
       type: string
       default: ""
       description: The DSN for Raven/Sentry error reporting.
-    cpu:
+    cpu_limit:
       description: |
         K8s cpu resource limit, e.g. "1" or "500m". Default is unset (no limit). This value is used
-        for the "limits" portion of the resource requirements (the "requests" portion is
-        automatically deduced from it).
-        See https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+        for the "limits" portion of the resource requirements.
       type: string
-    memory:
+    memory_limit:
       description: |
         K8s memory resource limit, e.g. "1Gi". Default is unset (no limit). This value is used
-        for the "limits" portion of the resource requirements (the "requests" portion is
-        automatically deduced from it).
-        See https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+        for the "limits" portion of the resource requirements.
       type: string
 
 actions:
