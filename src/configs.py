@@ -8,8 +8,12 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, ClassVar, MutableMapping, Protocol, TypeAlias
 
+from charms.observability_libs.v0.kubernetes_compute_resources_patch import (
+    adjust_resource_requirements,
+)
 from jinja2 import Template
 from lightkube import ApiError, Client
+from lightkube.models.core_v1 import ResourceRequirements
 from lightkube.resources.apps_v1 import StatefulSet
 from lightkube.resources.core_v1 import Pod, ServiceAccount
 from ops import ConfigData, Container, Model, SecretNotFoundError
@@ -223,6 +227,25 @@ class CharmConfig:
         return {
             "STATSD_DSN": f"udp://{statsd_hostport}/{statsd_prefix}",
         }
+
+
+class KubernetesResources:
+    """A Callable class for Kubernetes resource requirements."""
+
+    def __init__(
+        self,
+        config: ConfigData,
+    ) -> None:
+        self._config = config
+
+    def __call__(self) -> ResourceRequirements:
+        requests = {"cpu": "1", "memory": "1Gi"}
+        limits = {
+            "cpu": self._config.get("cpu_limit"),
+            "memory": self._config.get("memory_limit"),
+        }
+
+        return adjust_resource_requirements(limits, requests, adhere_to_requests=True)
 
 
 class DjangoSecretKey(Secrets):

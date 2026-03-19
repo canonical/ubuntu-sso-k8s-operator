@@ -13,6 +13,9 @@ from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseRequires,
 )
 from charms.loki_k8s.v1.loki_push_api import LogForwarder
+from charms.observability_libs.v0.kubernetes_compute_resources_patch import (
+    KubernetesComputeResourcesPatch,
+)
 from charms.redis_k8s.v0.redis import (
     RedisRelationCharmEvents,
     RedisRelationUpdatedEvent,
@@ -49,6 +52,7 @@ from configs import (
     GoogleSAMLCert,
     GoogleSAMLKey,
     JujuSecretResolver,
+    KubernetesResources,
     StatefulSetResource,
 )
 from constants import (
@@ -188,6 +192,13 @@ class UbuntuSSOCharm(CharmBase):
 
         # Logging integration
         self._log_forwarder = LogForwarder(self, relation_name=LOGGING_INTEGRATION_NAME)
+
+        # Kubernetes resources management
+        self._resource_patch = KubernetesComputeResourcesPatch(
+            self,
+            WORKLOAD_CONTAINER,
+            resource_reqs_func=KubernetesResources(self.config),
+        )
 
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
@@ -364,6 +375,8 @@ class UbuntuSSOCharm(CharmBase):
                     f"Failed to start the service, please check the {WORKLOAD_CONTAINER} container logs"
                 )
             )
+
+        event.add_status(self._resource_patch.get_status())
 
         event.add_status(ActiveStatus())
 
