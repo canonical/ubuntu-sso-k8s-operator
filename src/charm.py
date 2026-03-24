@@ -38,7 +38,13 @@ from ops import (
     StartEvent,
     UpdateStatusEvent,
 )
-from ops.charm import ActionEvent, CharmBase, RelationBrokenEvent, RelationChangedEvent
+from ops.charm import (
+    ActionEvent,
+    CharmBase,
+    RelationBrokenEvent,
+    RelationChangedEvent,
+    SecretChangedEvent,
+)
 from ops.main import main
 from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
@@ -126,6 +132,9 @@ class UbuntuSSOCharm(CharmBase):
         self.framework.observe(self.on.update_status, self._on_update_status)
         self.framework.observe(self.on.peer_relation_changed, self._on_peer_relation_changed)
         self.framework.observe(self.on.collect_unit_status, self._on_collect_status)
+
+        # Secrets
+        self.framework.observe(self.on.secret_changed, self._on_secret_changed)
 
         # Database integration
         self.database_requirer = DatabaseRequires(
@@ -276,6 +285,9 @@ class UbuntuSSOCharm(CharmBase):
         self._holistic_handler(event)
 
     def _on_peer_relation_changed(self, event: RelationChangedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_secret_changed(self, event: SecretChangedEvent) -> None:
         self._holistic_handler(event)
 
     def _on_database_created(self, event: DatabaseCreatedEvent) -> None:
