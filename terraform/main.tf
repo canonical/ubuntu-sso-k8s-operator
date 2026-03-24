@@ -14,7 +14,7 @@ resource "juju_application" "application" {
   units       = var.units
 
   charm {
-    name     = "ubuntu-sso-k8s-operator"
+    name     = "ubuntu-sso"
     base     = var.base
     channel  = var.channel
     revision = var.revision
