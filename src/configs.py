@@ -157,7 +157,7 @@ class JujuSecretResolver:
             logger.error("Juju secret with id %s not found.", secret_id)
             return {}
 
-        return secret.get_content()
+        return secret.get_content(refresh=True)
 
 
 class CharmConfig:
