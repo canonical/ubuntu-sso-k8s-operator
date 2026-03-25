@@ -11,6 +11,8 @@ show_missing = true
 [tool.pytest.ini_options]
 minversion = "6.0"
 log_cli_level = "INFO"
+tmp_path_retention_policy = "none"
+tmp_path_retention_count = 0
 
 # Linting and formatting tools configuration
 [tool.codespell]
