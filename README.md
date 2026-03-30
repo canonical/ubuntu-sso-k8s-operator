@@ -1,8 +1,8 @@
 # Charmed Ubuntu SSO Operator
 
 [![Juju](https://img.shields.io/badge/Juju%20-3.6+-%23E95420)](https://github.com/juju/juju)
-[![License](https://img.shields.io/github/license/canonical/ubuntu-sso-k8s-operator?label=License)](https://github.com/canonical/ubuntu-sso-k8s-operator/blob/main/LICENSE)
 
+[![Continuous Integration Status](https://github.com/canonical/ubuntu-sso-k8s-operator/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/canonical/ubuntu-sso-k8s-operator/actions?query=branch%3Amain)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196.svg)](https://conventionalcommits.org)
 
