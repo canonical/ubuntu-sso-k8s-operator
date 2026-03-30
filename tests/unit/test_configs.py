@@ -1,0 +1,177 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+
+from collections.abc import Mapping
+from unittest.mock import MagicMock, call, create_autospec
+
+import pytest
+from ops import Model, SecretNotFoundError
+
+from configs import CharmConfig, DjangoSecretKey, JujuSecretResolver
+
+
+class TestJujuSecretResolver:
+    @pytest.fixture
+    def mocked_model(self) -> MagicMock:
+        return create_autospec(Model)
+
+    @pytest.fixture
+    def secret_resolver(self, mocked_model: MagicMock) -> JujuSecretResolver:
+        return JujuSecretResolver(mocked_model)
+
+    def test_resolve_with_empty_secret_id(
+        self,
+        mocked_model: MagicMock,
+        secret_resolver: JujuSecretResolver,
+    ) -> None:
+        actual = secret_resolver.resolve("")
+
+        assert actual == {}
+        mocked_model.get_secret.assert_not_called()
+
+    def test_resolve_with_invalid_secret_id_prefix(
+        self,
+        mocked_model: MagicMock,
+        secret_resolver: JujuSecretResolver,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level("WARNING"):
+            actual = secret_resolver.resolve("invalid_id")
+
+        assert actual == {}
+        mocked_model.get_secret.assert_not_called()
+        assert (
+            "Secret ID 'invalid_id' is missing the required 'secret:' prefix. "
+            "This likely indicates a misconfiguration." in caplog.text
+        )
+
+    def test_resolve_with_secret_not_found(
+        self,
+        mocked_model: MagicMock,
+        secret_resolver: JujuSecretResolver,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        secret_id = "secret:missing"
+        mocked_model.get_secret.side_effect = SecretNotFoundError
+
+        with caplog.at_level("ERROR"):
+            actual = secret_resolver.resolve(secret_id)
+
+        assert actual == {}
+        mocked_model.get_secret.assert_called_once_with(id=secret_id)
+        assert f"Juju secret with id {secret_id} not found." in caplog.text
+
+    def test_resolve_with_valid_secret_id(
+        self,
+        mocked_model: MagicMock,
+        secret_resolver: JujuSecretResolver,
+    ) -> None:
+        secret_id = "secret:my-secret"
+        expected = {"username": "foo", "password": "bar"}
+        mocked_secret = MagicMock()
+        mocked_secret.get_content.return_value = expected
+        mocked_model.get_secret.return_value = mocked_secret
+
+        actual = secret_resolver.resolve(secret_id)
+
+        assert actual == expected
+        mocked_model.get_secret.assert_called_once_with(id=secret_id)
+        mocked_secret.get_content.assert_called_once_with(refresh=True)
+
+
+class TestCharmConfig:
+    @pytest.fixture
+    def mocked_secret_resolver(self) -> MagicMock:
+        return MagicMock()
+
+    def test_to_service_configs(self, mocked_secret_resolver: MagicMock) -> None:
+        config = {
+            "dev": True,
+            "smtp_host": "smtp.example.com",
+            "recaptcha": "secret:recaptcha",
+            "smtp_auth": "secret:smtp-auth",
+        }
+        mocked_secret_resolver.resolve.side_effect = lambda secret_id: (
+            {"resolved": secret_id} if secret_id else {}
+        )
+        charm_config = CharmConfig(config, mocked_secret_resolver)
+
+        actual = charm_config.to_service_configs()
+
+        assert actual["dev"] is True
+        assert actual["smtp_host"] == "smtp.example.com"
+        assert actual["recaptcha"] == {"resolved": "secret:recaptcha"}
+        assert actual["smtp_auth"] == {"resolved": "secret:smtp-auth"}
+        assert set(actual) == CharmConfig.CONFIGS | CharmConfig.SECRET_CONFIGS
+        mocked_secret_resolver.resolve.assert_has_calls(
+            [call(config.get(key)) for key in CharmConfig.SECRET_CONFIGS],
+            any_order=True,
+        )
+        assert mocked_secret_resolver.resolve.call_count == len(CharmConfig.SECRET_CONFIGS)
+
+    def test_to_service_configs_with_empty_values(self, mocked_secret_resolver: MagicMock) -> None:
+        config: Mapping[str, str] = {}
+        mocked_secret_resolver.resolve.return_value = {}
+        charm_config = CharmConfig(config, mocked_secret_resolver)
+
+        actual = charm_config.to_service_configs()
+
+        for key in CharmConfig.CONFIGS:
+            assert actual[key] == ""
+        for key in CharmConfig.SECRET_CONFIGS:
+            assert actual[key] == {}
+
+    def test_to_env_vars(self, mocked_secret_resolver: MagicMock) -> None:
+        charm_config = CharmConfig(
+            {
+                "statsd_hostport": "statsd.example.com:8125",
+                "statsd_prefix": "ubuntu-sso",
+            },
+            mocked_secret_resolver,
+        )
+
+        assert charm_config.to_env_vars() == {
+            "STATSD_DSN": "udp://statsd.example.com:8125/ubuntu-sso",
+        }
+
+
+class TestDjangoSecretKey:
+    @pytest.fixture
+    def mocked_model(self) -> MagicMock:
+        return create_autospec(Model)
+
+    @pytest.fixture
+    def django_secret_key(self, mocked_model: MagicMock) -> DjangoSecretKey:
+        return DjangoSecretKey(mocked_model)
+
+    def test_create_when_unit_is_not_leader(
+        self,
+        mocked_model: MagicMock,
+        django_secret_key: DjangoSecretKey,
+    ) -> None:
+        mocked_model.unit.is_leader.return_value = False
+
+        django_secret_key.create()
+
+        mocked_model.get_secret.assert_not_called()
+        mocked_model.app.add_secret.assert_not_called()
+
+    def test_to_service_configs_when_secret_not_ready(
+        self,
+        mocked_model: MagicMock,
+        django_secret_key: DjangoSecretKey,
+    ) -> None:
+        mocked_model.get_secret.side_effect = SecretNotFoundError()
+
+        assert django_secret_key.to_service_configs() == {"secret_key": ""}
+
+    def test_to_service_configs_when_secret_is_ready(
+        self,
+        mocked_model: MagicMock,
+        django_secret_key: DjangoSecretKey,
+    ) -> None:
+        mocked_secret = MagicMock()
+        mocked_secret.get_content.return_value = {"secret": "test-secret-key"}
+        mocked_model.get_secret.return_value = mocked_secret
+
+        assert django_secret_key.to_service_configs() == {"secret_key": "test-secret-key"}

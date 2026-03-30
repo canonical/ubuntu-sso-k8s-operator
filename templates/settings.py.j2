@@ -65,7 +65,7 @@ CSRF_COOKIE_SECURE = not {{ 'True' if DEV else 'False' }}
 DATABASES["default"]["HOST"] = "{{ db_host }}"
 DATABASES["default"]["PORT"] = "{{ db_port }}"
 DATABASES["default"]["NAME"] = "{{ db_name }}"
-DATABASES["default"]["USER"] = "{{ db_user }}"
+DATABASES["default"]["USER"] = "{{ db_username }}"
 DATABASES["default"]["PASSWORD"] = "{{ db_password }}"
 
 {# --- Email -------------------------------------------------------------- #}

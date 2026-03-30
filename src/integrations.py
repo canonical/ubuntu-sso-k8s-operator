@@ -72,7 +72,7 @@ class DatabaseConfig:
             "db_host": self.host,
             "db_port": self.port,
             "db_name": self.database,
-            "db_user": self.username,
+            "db_username": self.username,
             "db_password": self.password,
         }
 
