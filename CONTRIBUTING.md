@@ -57,14 +57,23 @@ charmcraft pack -v
 ```shell
 # Create a model
 juju add-model dev
+
 # Enable DEBUG logging
 juju model-config logging-config="<root>=INFO;unit=DEBUG"
+
 # Create a YAML file with the following content to provide credentials for Juju to pull the image
 cat <<EOF > image.yaml
 registrypath: ghcr.io/canonical/ubuntu-sso:<tag>
 username: <username>
 password: <password>
 EOF
+
 # Deploy the charm
 juju deploy ./ubuntu-sso_ubuntu@22.04-amd64.charm --resource oci-image=./image.yaml --trust
+
+# Run SMTP server
+skaffold dev
+
+# Configure the charm to use the SMTP server
+juju config ubuntu-sso smtp_host=mailhog.mailhog.svc.cluster.local smtp_port=1025
 ```
