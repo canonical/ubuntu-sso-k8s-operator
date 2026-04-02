@@ -62,6 +62,8 @@ class DatabaseConfig:
 
     host: str = ""
     port: str = ""
+    read_only_host: str = ""
+    read_only_port: str = ""
     database: str = ""
     username: str = ""
     password: str = ""
@@ -69,8 +71,10 @@ class DatabaseConfig:
 
     def to_service_configs(self) -> ServiceConfigs:
         return {
-            "db_host": self.host,
-            "db_port": self.port,
+            "primary_db_host": self.host,
+            "primary_db_port": self.port,
+            "replica_db_host": self.read_only_host,
+            "replica_db_port": self.read_only_port,
             "db_name": self.database,
             "db_username": self.username,
             "db_password": self.password,
@@ -86,9 +90,13 @@ class DatabaseConfig:
 
         endpoint, *_ = integration_data.get("endpoints", "").partition(",")
         host, _, port = endpoint.partition(":")
+        read_only_endpoint, *_ = integration_data.get("read-only-endpoints", "").partition(",")
+        read_only_host, _, read_only_port = read_only_endpoint.partition(":")
         return cls(
             host=host,
             port=port,
+            read_only_host=read_only_host,
+            read_only_port=read_only_port,
             database=requirer.database,
             username=integration_data.get("username", ""),
             password=integration_data.get("password", ""),

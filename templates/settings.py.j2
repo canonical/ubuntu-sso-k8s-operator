@@ -62,11 +62,21 @@ except ImportError:
 CSRF_COOKIE_SECURE = not {{ 'True' if DEV else 'False' }}
 
 {# --- Database ----------------------------------------------------------- #}
-DATABASES["default"]["HOST"] = "{{ db_host }}"
-DATABASES["default"]["PORT"] = "{{ db_port }}"
-DATABASES["default"]["NAME"] = "{{ db_name }}"
-DATABASES["default"]["USER"] = "{{ db_username }}"
-DATABASES["default"]["PASSWORD"] = "{{ db_password }}"
+DATABASES['default']['HOST'] = "{{ primary_db_host }}"
+DATABASES['default']['PORT'] = "{{ primary_db_port }}"
+DATABASES['default']['NAME'] = "{{ db_name }}"
+DATABASES['default']['USER'] = "{{ db_username }}"
+DATABASES['default']['PASSWORD'] = "{{ db_password }}"
+
+DATABASES['replica']['HOST'] = "{{ replica_db_host }}"
+DATABASES['replica']['PORT'] = "{{ replica_db_port }}"
+DATABASES['replica']['NAME'] = "{{ db_name }}"
+DATABASES['replica']['USER'] = "{{ db_username }}"
+DATABASES['replica']['PASSWORD'] = "{{ db_password }}"
+
+{%- if primary_db_host != replica_db_host %}
+DATABASE_REPLICAS = ['replica']
+{%- endif %}
 
 {# --- Email -------------------------------------------------------------- #}
 EMAIL_RELAY = "{{ smtp_relay_hostport }}"
