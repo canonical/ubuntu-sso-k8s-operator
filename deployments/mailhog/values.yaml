@@ -1,0 +1,22 @@
+# MailHog Helm values for local dev.
+#
+# UI:       http://localhost:18025 (via `skaffold dev` port-forward)
+# SMTP:     mailhog.mailhog.svc.cluster.local:1025
+#
+# Chart: codecentric/mailhog
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+service:
+  type: ClusterIP
+  ports:
+    http:
+      port: 8025
+    smtp:
+      port: 1025
