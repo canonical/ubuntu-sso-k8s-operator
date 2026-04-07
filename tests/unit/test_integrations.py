@@ -108,6 +108,8 @@ class TestDatabaseConfig:
         return DatabaseConfig(
             host="host",
             port="port",
+            read_only_host="read-only-host",
+            read_only_port="read-only-port",
             database="database",
             username="username",
             password="password",
@@ -121,8 +123,10 @@ class TestDatabaseConfig:
     def test_to_service_configs(self, database_config: DatabaseConfig) -> None:
         service_configs = database_config.to_service_configs()
         assert service_configs == {
-            "db_host": "host",
-            "db_port": "port",
+            "primary_db_host": "host",
+            "primary_db_port": "port",
+            "replica_db_host": "read-only-host",
+            "replica_db_port": "read-only-port",
             "db_name": "database",
             "db_username": "username",
             "db_password": "password",
@@ -135,6 +139,7 @@ class TestDatabaseConfig:
         mocked_requirer.fetch_relation_data.return_value = {
             integration_id: {
                 "endpoints": "host:port",
+                "read-only-endpoints": "read-only-host:read-only-port",
                 "username": "username",
                 "password": "password",
             }
@@ -144,6 +149,8 @@ class TestDatabaseConfig:
         assert actual == DatabaseConfig(
             host="host",
             port="port",
+            read_only_host="read-only-host",
+            read_only_port="read-only-port",
             username="username",
             password="password",
             database="database",
