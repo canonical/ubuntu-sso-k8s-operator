@@ -198,6 +198,50 @@ class PublicRouteIntegration:
         }
 
 
+class InternalRouteIntegration:
+    def __init__(self, requirer: TraefikRouteRequirer) -> None:
+        self.requirer = requirer
+        self._charm = requirer._charm
+
+    @property
+    def url(self) -> str:
+        if not (external_host := self.requirer.external_host):
+            return ""
+
+        return f"{self.requirer.scheme}://{external_host}"
+
+    @property
+    def config(self) -> dict:
+        if not self.url:
+            return {}
+
+        with open("templates/internal-route.j2", "r") as file:
+            template = Template(file.read())
+
+        model, app = self._charm.model.name, self._charm.app.name
+        external_host = urlparse(self.url).hostname
+        return json.loads(
+            template.render(
+                model=model,
+                app=app,
+                port=UBUNTU_SSO_SERVER_HTTP_PORT,
+                external_host=external_host,
+            )
+        )
+
+    def to_service_configs(self) -> ServiceConfigs:
+        admin_hostnames: list[str] = []
+
+        if url := self.url:
+            parsed_url = urlparse(url)
+            if hostname := parsed_url.hostname:
+                admin_hostnames.append(hostname)
+
+        return {
+            "admin_hostnames": admin_hostnames,
+        }
+
+
 class CacheIntegration:
     def __init__(self, requirer: RedisRequires) -> None:
         self.requirer = requirer

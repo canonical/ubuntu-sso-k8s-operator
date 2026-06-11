@@ -26,6 +26,7 @@ DB_CHARM = "postgresql-k8s"
 UBUNTU_SSO_APP = "ubuntu-sso"
 TRAEFIK_CHARM = "traefik-k8s"
 TRAEFIK_APP = "traefik-http"
+INTERNAL_TRAEFIK_APP = "traefik-admin"
 REQUIRED_ENV_VARS = ("GH_USERNAME", "GH_PASSWORD")
 
 logger = logging.getLogger(__name__)

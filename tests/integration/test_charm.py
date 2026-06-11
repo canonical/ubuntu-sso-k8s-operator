@@ -12,6 +12,7 @@ from tests.integration.util import (
     CACHE_CHARM,
     DB_APP,
     DB_CHARM,
+    INTERNAL_TRAEFIK_APP,
     TRAEFIK_APP,
     TRAEFIK_CHARM,
     UBUNTU_SSO_APP,
@@ -53,6 +54,14 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     )
 
     juju.deploy(
+        charm=TRAEFIK_CHARM,
+        app=INTERNAL_TRAEFIK_APP,
+        channel="latest/stable",
+        config={"external_hostname": "admin.sso.internal"},
+        trust=True,
+    )
+
+    juju.deploy(
         charm=ubuntu_sso_charm,
         app=UBUNTU_SSO_APP,
         resources={"oci-image": str(image_yaml)},
@@ -62,6 +71,7 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     juju.integrate(UBUNTU_SSO_APP, f"{DB_APP}:database")
     juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:redis")
     juju.integrate(f"{UBUNTU_SSO_APP}:public-route", TRAEFIK_APP)
+    juju.integrate(f"{UBUNTU_SSO_APP}:internal-route", INTERNAL_TRAEFIK_APP)
 
     juju.wait(
         ready=all_active(
@@ -69,12 +79,14 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
             CACHE_APP,
             UBUNTU_SSO_APP,
             TRAEFIK_APP,
+            INTERNAL_TRAEFIK_APP,
         ),
         error=any_error(
             DB_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
             TRAEFIK_APP,
+            INTERNAL_TRAEFIK_APP,
         ),
         timeout=10 * 60,
     )
@@ -98,6 +110,12 @@ def test_public_route_integration(public_route_integration_data: dict | None) ->
     assert public_route_integration_data, "Public route integration data is empty."
     assert public_route_integration_data["external_host"] == "sso.canonical.com"
     assert public_route_integration_data["scheme"] == "http"
+
+
+def test_internal_route_integration(internal_route_integration_data: dict | None) -> None:
+    assert internal_route_integration_data, "Internal route integration data is empty."
+    assert internal_route_integration_data["external_host"] == "admin.sso.internal"
+    assert internal_route_integration_data["scheme"] == "http"
 
 
 def test_scale_up(juju: jubilant.Juju) -> None:
