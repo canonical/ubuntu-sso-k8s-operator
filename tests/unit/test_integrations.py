@@ -11,6 +11,7 @@ from constants import UBUNTU_SSO_SERVER_HTTP_PORT
 from integrations import (
     CacheIntegration,
     DatabaseConfig,
+    InternalRouteIntegration,
     PeerData,
     PublicRouteIntegration,
 )
@@ -206,14 +207,18 @@ class TestPublicRouteIntegration:
 
         config = public_route_integration.config
 
+        routers = config["http"]["routers"]
+        # Spec: every public-route router rule MUST exclude `/admin`.
+        expected_rule = "PathPrefix(`/`) && !PathPrefix(`/admin`)"
+        for router in routers.values():
+            assert router["rule"] == expected_rule
+            assert "!PathPrefix(`/admin`)" in router["rule"]
         assert (
-            config["http"]["routers"]["juju-test-model-ubuntu-sso-root-router"]["service"]
+            routers["juju-test-model-ubuntu-sso-root-router"]["service"]
             == "juju-test-model-ubuntu-sso-service"
         )
         assert (
-            config["http"]["routers"]["juju-test-model-ubuntu-sso-root-router-tls"]["tls"][
-                "domains"
-            ][0]["main"]
+            routers["juju-test-model-ubuntu-sso-root-router-tls"]["tls"]["domains"][0]["main"]
             == "public.example.com"
         )
         assert config["http"]["services"]["juju-test-model-ubuntu-sso-service"]["loadBalancer"][
@@ -261,6 +266,98 @@ class TestPublicRouteIntegration:
         assert public_route_integration.to_env_vars() == {
             "SSO_ROOT_URL": "https://public.example.com",
         }
+
+
+class TestInternalRouteIntegration:
+    @pytest.fixture
+    def mocked_requirer(self) -> MagicMock:
+        requirer = MagicMock()
+        requirer._charm = MagicMock()
+        requirer._charm.model.name = "test-model"
+        requirer._charm.app.name = "ubuntu-sso"
+        requirer.scheme = "https"
+        requirer.external_host = ""
+        return requirer
+
+    @pytest.fixture
+    def internal_route_integration(self, mocked_requirer: MagicMock) -> InternalRouteIntegration:
+        return InternalRouteIntegration(mocked_requirer)
+
+    def test_when_url_without_external_host(
+        self, internal_route_integration: InternalRouteIntegration
+    ) -> None:
+        assert internal_route_integration.url == ""
+
+    def test_when_url_with_external_host(
+        self,
+        mocked_requirer: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        mocked_requirer.external_host = "internal.example.com"
+
+        assert internal_route_integration.url == "https://internal.example.com"
+
+    def test_when_config_without_url(
+        self, internal_route_integration: InternalRouteIntegration
+    ) -> None:
+        assert internal_route_integration.config == {}
+
+    def test_when_config_with_url_admin_and_assets_rules(
+        self,
+        mocked_requirer: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        mocked_requirer.external_host = "internal.example.com"
+
+        config = internal_route_integration.config
+
+        routers = config["http"]["routers"]
+        # Spec: every router rule MUST match exactly /admin OR /assets
+        expected_rule = "PathPrefix(`/admin`) || PathPrefix(`/assets`)"
+        for router in routers.values():
+            assert router["rule"] == expected_rule
+        # Spec: exactly one web and one websecure router
+        entry_points = sorted(ep for router in routers.values() for ep in router["entryPoints"])
+        assert entry_points == ["web", "websecure"]
+
+    def test_when_config_with_url_service_url(
+        self,
+        mocked_requirer: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        mocked_requirer.external_host = "internal.example.com"
+
+        config = internal_route_integration.config
+
+        services = config["http"]["services"]
+        assert len(services) == 1
+        service = next(iter(services.values()))
+        assert service["loadBalancer"]["servers"][0]["url"] == (
+            f"http://ubuntu-sso.test-model.svc.cluster.local:{UBUNTU_SSO_SERVER_HTTP_PORT}"
+        )
+
+    def test_to_service_configs_without_url(
+        self,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        actual = internal_route_integration.to_service_configs()
+
+        assert actual == {"admin_hostnames": []}
+        assert "hostnames" not in actual
+
+    def test_to_service_configs_with_url(
+        self,
+        mocked_requirer: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        # Spec: integration SHALL contribute the internal Traefik's
+        # external hostname under `admin_hostnames` (NOT `hostnames`).
+        mocked_requirer.external_host = "internal.example.com"
+
+        actual = internal_route_integration.to_service_configs()
+
+        assert actual == {"admin_hostnames": ["internal.example.com"]}
+        assert "hostnames" not in actual
 
 
 class TestCacheIntegration:

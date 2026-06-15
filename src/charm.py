@@ -66,6 +66,7 @@ from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
     INGRESS_INTEGRATION_NAME,
+    INTERNAL_ROUTE_INTEGRATION_NAME,
     LOGGING_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_ROUTE_INTEGRATION_NAME,
@@ -82,6 +83,7 @@ from integrations import (
     CacheIntegration,
     DatabaseConfig,
     IngressIntegration,
+    InternalRouteIntegration,
     PeerData,
     PublicRouteIntegration,
 )
@@ -194,6 +196,27 @@ class UbuntuSSOCharm(CharmBase):
             self._on_public_route_broken,
         )
 
+        # Internal route integration (admin-only, optional)
+        self.internal_route_requirer = TraefikRouteRequirer(
+            self,
+            relation=self.model.get_relation(INTERNAL_ROUTE_INTEGRATION_NAME),
+            relation_name=INTERNAL_ROUTE_INTEGRATION_NAME,
+            raw=True,
+        )
+        self.internal_route_integration = InternalRouteIntegration(self.internal_route_requirer)
+        self.framework.observe(
+            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_joined,
+            self._on_internal_route_changed,
+        )
+        self.framework.observe(
+            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_changed,
+            self._on_internal_route_changed,
+        )
+        self.framework.observe(
+            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_broken,
+            self._on_internal_route_broken,
+        )
+
         # Cache integration
         self.cache_requirer = RedisRequires(self, relation_name=CACHE_INTEGRATION_NAME)
         self.cache_integration = CacheIntegration(self.cache_requirer)
@@ -253,6 +276,7 @@ class UbuntuSSOCharm(CharmBase):
                 database_config,
                 self.django_secret,
                 self.public_route_integration,
+                self.internal_route_integration,
                 self.cache_integration,
             ),
             GoogleSAMLCert.from_sources(self.charm_config),
@@ -350,6 +374,30 @@ class UbuntuSSOCharm(CharmBase):
 
         # This is needed due to how traefik_route lib handles the event
         self.public_route_requirer._relation = event.relation
+
+        self._holistic_handler(event)
+
+    def _on_internal_route_changed(
+        self, event: RelationJoinedEvent | RelationChangedEvent
+    ) -> None:
+        # This is needed due to how traefik_route lib handles the event
+        self.internal_route_requirer._relation = event.relation
+
+        if not self.internal_route_requirer.is_ready():
+            return
+
+        if self.unit.is_leader():
+            internal_route_config = self.internal_route_integration.config
+            self.internal_route_requirer.submit_to_traefik(internal_route_config)
+
+        self._holistic_handler(event)
+
+    def _on_internal_route_broken(self, event: RelationBrokenEvent) -> None:
+        if self.unit.is_leader():
+            logger.info("This application no longer has internal-route integration")
+
+        # This is needed due to how traefik_route lib handles the event
+        self.internal_route_requirer._relation = event.relation
 
         self._holistic_handler(event)
 

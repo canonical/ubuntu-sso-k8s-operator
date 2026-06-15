@@ -1,0 +1,44 @@
+{% set identifier = "{}-{}".format(model, app) %}
+{% set admin_svc = "http://{}.{}.svc.cluster.local:{}".format(app, model, port) %}
+
+{
+    "http": {
+        "routers": {
+            "juju-{{ identifier }}-admin-router": {
+                "entryPoints": [
+                    "web"
+                ],
+                "rule": "PathPrefix(`/admin`) || PathPrefix(`/assets`)",
+                "service": "juju-{{ identifier }}-admin-service"
+            },
+            "juju-{{ identifier }}-admin-router-tls": {
+                "entryPoints": [
+                    "websecure"
+                ],
+                "rule": "PathPrefix(`/admin`) || PathPrefix(`/assets`)",
+                "service": "juju-{{ identifier }}-admin-service",
+                "tls": {
+                    "domains": [
+                        {
+                            "main": "{{ external_host }}",
+                            "sans": [
+                                "*.{{ external_host }}"
+                            ]
+                        }
+                    ]
+                }
+            }
+        },
+        "services": {
+            "juju-{{ identifier }}-admin-service": {
+                "loadBalancer": {
+                    "servers": [
+                        {
+                            "url": "{{ admin_svc }}"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

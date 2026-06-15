@@ -13,7 +13,7 @@ from django_project.settings_base import *
 
 {# --- Django / service identity ------------------------------------------ #}
 ALLOWED_HOSTS = [
-{%- for hostname in hostnames | select %}
+{%- for hostname in ((hostnames | default([])) + (admin_hostnames | default([]))) | select %}
     "{{ hostname }}",
   {%- if 'ubuntu.com' in hostname %}
     "{{ hostname | replace('ubuntu.com', 'launchpad.net') }}",

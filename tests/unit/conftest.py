@@ -105,8 +105,18 @@ def public_route_integration() -> testing.Relation:
     return testing.Relation(
         endpoint="public-route",
         interface="traefik-route",
-        remote_app_name="traefik-k8s",
+        remote_app_name="public-route",
         remote_app_data={"external_host": "test.example.com", "scheme": "https"},
+    )
+
+
+@pytest.fixture
+def internal_route_integration() -> testing.Relation:
+    return testing.Relation(
+        endpoint="internal-route",
+        interface="traefik-route",
+        remote_app_name="internal-route",
+        remote_app_data={"external_host": "admin.internal.example.com", "scheme": "https"},
     )
 
 

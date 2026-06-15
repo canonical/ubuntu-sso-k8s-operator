@@ -151,6 +151,11 @@ def public_route_integration_data(app_integration_data: Callable) -> dict | None
 
 
 @pytest.fixture
+def internal_route_integration_data(app_integration_data: Callable) -> dict | None:
+    return app_integration_data(UBUNTU_SSO_APP, "internal-route")
+
+
+@pytest.fixture
 def cache_integration_data(app_integration_data: Callable) -> dict | None:
     return app_integration_data(UBUNTU_SSO_APP, "cache")
 

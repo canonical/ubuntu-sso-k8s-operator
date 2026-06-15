@@ -8,14 +8,14 @@
                 "entryPoints": [
                     "web"
                 ],
-                "rule": "PathPrefix(`/`)",
+                "rule": "PathPrefix(`/`) && !PathPrefix(`/admin`)",
                 "service": "juju-{{ identifier }}-service"
             },
             "juju-{{ identifier }}-root-router-tls": {
                 "entryPoints": [
                     "websecure"
                 ],
-                "rule": "PathPrefix(`/`)",
+                "rule": "PathPrefix(`/`) && !PathPrefix(`/admin`)",
                 "service": "juju-{{ identifier }}-service",
                 "tls": {
                     "domains": [
