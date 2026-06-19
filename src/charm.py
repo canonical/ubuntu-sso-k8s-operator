@@ -22,11 +22,6 @@ from charms.redis_k8s.v0.redis import (
     RedisRequires,
 )
 from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
-from charms.traefik_k8s.v2.ingress import (
-    IngressPerAppReadyEvent,
-    IngressPerAppRequirer,
-    IngressPerAppRevokedEvent,
-)
 from lightkube import Client
 from ops import (
     CollectStatusEvent,
@@ -65,12 +60,10 @@ from constants import (
     CACHE_INTEGRATION_NAME,
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
-    INGRESS_INTEGRATION_NAME,
     INTERNAL_ROUTE_INTEGRATION_NAME,
     LOGGING_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_ROUTE_INTEGRATION_NAME,
-    UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
 from exceptions import (
@@ -82,7 +75,6 @@ from exceptions import (
 from integrations import (
     CacheIntegration,
     DatabaseConfig,
-    IngressIntegration,
     InternalRouteIntegration,
     PeerData,
     PublicRouteIntegration,
@@ -156,23 +148,6 @@ class UbuntuSSOCharm(CharmBase):
         self.framework.observe(
             self.on[DATABASE_INTEGRATION_NAME].relation_broken,
             self._on_database_relation_broken,
-        )
-
-        # Ingress integration
-        self.ingress_requirer = IngressPerAppRequirer(
-            self,
-            relation_name=INGRESS_INTEGRATION_NAME,
-            port=UBUNTU_SSO_SERVER_HTTP_PORT,
-            strip_prefix=True,
-        )
-        self.ingress_integration = IngressIntegration(self.ingress_requirer)
-        self.framework.observe(
-            self.ingress_requirer.on.ready,
-            self._on_ingress_ready,
-        )
-        self.framework.observe(
-            self.ingress_requirer.on.revoked,
-            self._on_ingress_revoked,
         )
 
         # Public route integration
@@ -347,12 +322,6 @@ class UbuntuSSOCharm(CharmBase):
         self._holistic_handler(event)
 
     def _on_database_relation_broken(self, event: RelationBrokenEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_ingress_ready(self, event: IngressPerAppReadyEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
         self._holistic_handler(event)
 
     def _on_public_route_changed(self, event: RelationJoinedEvent | RelationChangedEvent) -> None:

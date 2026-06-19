@@ -36,10 +36,6 @@ requires:
     interface: postgresql_client
     limit: 1
     optional: false
-  ingress:
-    interface: ingress
-    limit: 1
-    optional: false
   public-route:
     interface: traefik_route
     limit: 1
