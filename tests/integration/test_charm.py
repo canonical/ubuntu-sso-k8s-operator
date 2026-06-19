@@ -146,6 +146,22 @@ def test_remove_cache_integration(juju: jubilant.Juju) -> None:
         )
 
 
+def test_remove_public_route_integration(juju: jubilant.Juju) -> None:
+    with remove_integration(juju, TRAEFIK_APP, "public-route"):
+        juju.wait(
+            ready=is_blocked(UBUNTU_SSO_APP),
+            timeout=5 * 60,
+        )
+
+
+def test_remove_internal_route_integration(juju: jubilant.Juju) -> None:
+    with remove_integration(juju, INTERNAL_TRAEFIK_APP, "internal-route"):
+        juju.wait(
+            ready=is_blocked(UBUNTU_SSO_APP),
+            timeout=5 * 60,
+        )
+
+
 def test_scale_down(juju: jubilant.Juju) -> None:
     juju.cli("scale-application", UBUNTU_SSO_APP, "1")
 

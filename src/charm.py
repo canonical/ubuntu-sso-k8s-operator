@@ -87,8 +87,10 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
+    internal_route_integration_exists,
     migration_is_ready,
     peer_integration_exists,
+    public_route_integration_exists,
     secrets_is_ready,
     utcnow,
 )
@@ -171,7 +173,7 @@ class UbuntuSSOCharm(CharmBase):
             self._on_public_route_broken,
         )
 
-        # Internal route integration (admin-only, optional)
+        # Internal route integration
         self.internal_route_requirer = TraefikRouteRequirer(
             self,
             relation=self.model.get_relation(INTERNAL_ROUTE_INTEGRATION_NAME),
@@ -380,23 +382,26 @@ class UbuntuSSOCharm(CharmBase):
         if not peer_integration_exists(self):
             event.add_status(WaitingStatus(f"Missing integration {PEER_INTEGRATION_NAME}"))
 
-        if not database_integration_exists(self):
-            event.add_status(BlockedStatus(f"Missing integration {DATABASE_INTEGRATION_NAME}"))
+        for condition, name in (
+            (database_integration_exists, DATABASE_INTEGRATION_NAME),
+            (cache_integration_exists, CACHE_INTEGRATION_NAME),
+            (public_route_integration_exists, PUBLIC_ROUTE_INTEGRATION_NAME),
+            (internal_route_integration_exists, INTERNAL_ROUTE_INTEGRATION_NAME),
+        ):
+            if not condition(self):
+                event.add_status(BlockedStatus(f"Missing integration {name}"))
 
         if not database_resource_is_created(self):
             event.add_status(WaitingStatus("Waiting for database creation"))
 
-        if not cache_integration_exists(self):
-            event.add_status(BlockedStatus(f"Missing integration {CACHE_INTEGRATION_NAME}"))
-
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
 
-        if self.unit.is_leader() and not migration_is_ready(self):
-            event.add_status(WaitingStatus("Waiting for database migration"))
-
-        if not self.unit.is_leader() and not migration_is_ready(self):
-            event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
+        if not migration_is_ready(self):
+            if self.unit.is_leader():
+                event.add_status(WaitingStatus("Waiting for database migration"))
+            else:
+                event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
 
         if can_connect and self._workload_service.is_down:
             event.add_status(

@@ -43,7 +43,7 @@ requires:
   internal-route:
     interface: traefik_route
     limit: 1
-    optional: true
+    optional: false
   cache:
     interface: redis
     limit: 1

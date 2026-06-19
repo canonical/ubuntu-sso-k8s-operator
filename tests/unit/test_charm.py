@@ -8,7 +8,10 @@ import pytest
 from ops import testing
 
 from charm import UbuntuSSOCharm
-from constants import UBUNTU_SSO_SERVER_HTTP_PORT, WORKLOAD_CONTAINER
+from constants import (
+    UBUNTU_SSO_SERVER_HTTP_PORT,
+    WORKLOAD_CONTAINER,
+)
 from exceptions import MigrationError, PebbleServiceError
 
 
@@ -72,13 +75,11 @@ class TestPeerRelationChangedEvent:
 
 
 class TestSecretChangedEvent:
-    def test_when_event_emitted(self, mocked_charm_holistic_handler: MagicMock) -> None:
+    def test_when_event_emitted(
+        self, mocked_charm_holistic_handler: MagicMock, django_secret: testing.Secret
+    ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        django_secret = testing.Secret(
-            {"secret": "test-secret-key"},
-            label="django_secret_key",
-        )
         state_in = testing.State(containers={container}, secrets={django_secret})
 
         ctx.run(ctx.on.secret_changed(django_secret), state_in)
@@ -480,19 +481,25 @@ class TestHolisticHandler:
     def test_when_event_defer_condition_not_met(
         self,
         peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
         database_integration: testing.Relation,
+        public_route_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=False)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration],
+            relations=[
+                peer_integration,
+                database_integration,
+                public_route_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret},
         )
 
-        with (
-            patch("charm.DjangoSecretKey.is_ready", new_callable=PropertyMock, return_value=True),
-            patch("charm.PebbleService.plan") as mocked_plan,
-        ):
+        with patch("charm.PebbleService.plan") as mocked_plan:
             state_out = ctx.run(ctx.on.config_changed(), state_in)
 
         assert len(state_out.deferred) == 1
@@ -501,17 +508,25 @@ class TestHolisticHandler:
     def test_when_all_conditions_met(
         self,
         peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
         database_integration: testing.Relation,
+        public_route_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration],
+            relations=[
+                peer_integration,
+                database_integration,
+                public_route_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret},
         )
 
         with (
-            patch("charm.DjangoSecretKey.is_ready", new_callable=PropertyMock, return_value=True),
             patch(
                 "charm.UbuntuSSOCharm.config_files", new_callable=PropertyMock, return_value=[]
             ) as mocked_config_files,
@@ -532,20 +547,29 @@ class TestHolisticHandler:
     def test_when_planning_failed(
         self,
         peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        public_route_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration, cache_integration],
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_route_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret},
             leader=True,
         )
 
         with (
-            patch("charm.DjangoSecretKey.is_ready", new_callable=PropertyMock, return_value=True),
             patch(
                 "charm.UbuntuSSOCharm.migration_needed",
                 new_callable=PropertyMock,

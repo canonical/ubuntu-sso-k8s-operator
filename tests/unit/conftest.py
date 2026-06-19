@@ -130,3 +130,11 @@ def cache_integration() -> testing.Relation:
             "leader-host": "redis-k8s-0.redis-k8s-endpoints.testing.svc.cluster.local"
         },
     )
+
+
+@pytest.fixture
+def django_secret() -> testing.Secret:
+    return testing.Secret(
+        {"secret": "test-secret-key"},
+        label="django_secret_key",
+    )
