@@ -12,17 +12,13 @@ from charms.observability_libs.v0.kubernetes_compute_resources_patch import (
     adjust_resource_requirements,
 )
 from jinja2 import Template
-from lightkube import ApiError, Client
 from lightkube.models.core_v1 import ResourceRequirements
-from lightkube.resources.apps_v1 import StatefulSet
-from lightkube.resources.core_v1 import Pod, ServiceAccount
 from ops import ConfigData, Container, Model, SecretNotFoundError
 from ops.pebble import PathError
 from typing_extensions import Self
 
 from constants import CONFIG_FILE_PATH
 from env_vars import EnvVars
-from exceptions import StatefulSetError
 from secret import Secrets
 
 logger = logging.getLogger(__name__)
@@ -273,64 +269,3 @@ class DjangoSecretKey(Secrets):
         return {
             "secret_key": content.get(self.CONTENT_KEY, ""),
         }
-
-
-class StatefulSetResource:
-    """An abstraction of the Kubernetes StatefulSet resource representing the application."""
-
-    def __init__(self, client: Client, namespace: str, name: str) -> None:
-        self._client = client
-        self._namespace = namespace
-        self._name = name
-
-    def get(self) -> StatefulSet:
-        try:
-            return self._client.get(StatefulSet, name=self._name, namespace=self._namespace)
-        except ApiError as e:
-            logger.error("Failed to get the StatefulSet resource: %s", e)
-            raise StatefulSetError(
-                f"Failed to get the StatefulSet resource {self._name} in namespace {self._namespace}"
-            ) from e
-
-    def patch_service_account(self) -> None:
-        sts = self.get()
-        service_account = sts.spec.template.spec.serviceAccountName
-        patch_body = {"imagePullSecrets": [{"name": "regcred"}]}
-
-        try:
-            self._client.patch(
-                ServiceAccount,
-                name=service_account,
-                namespace=self._namespace,
-                obj=patch_body,
-            )
-        except ApiError as e:
-            logger.error("Failed to patch the ServiceAccount resource: %s", e)
-            raise StatefulSetError(
-                f"Failed to patch the ServiceAccount resource {service_account} in namespace {self._namespace}"
-            ) from e
-
-    def delete_pods(self) -> None:
-        sts = self.get()
-        selector = sts.spec.selector.matchLabels
-
-        try:
-            pods = self._client.list(Pod, namespace=self._namespace, labels=selector)
-        except ApiError as e:
-            logger.error("Failed to list pods for the StatefulSet: %s", e)
-            raise StatefulSetError(
-                f"Failed to list pods for the StatefulSet resource {self._name} in namespace {self._namespace}"
-            ) from e
-
-        for pod in pods:
-            conditions = pod.status.conditions or []
-            ready = any(
-                condition.type == "Ready" and condition.status == "True"
-                for condition in conditions
-            )
-
-            if not ready:
-                try:
-                    self._client.delete(Pod, namespace=self._namespace, name=pod.metadata.name)
-                except ApiError as e:
-                    logger.error("Failed to delete pod %s: %s", pod.metadata.name, e)

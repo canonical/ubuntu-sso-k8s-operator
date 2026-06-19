@@ -6,10 +6,6 @@ class CharmError(Exception):
     """Base class for custom charm errors."""
 
 
-class StatefulSetError(CharmError):
-    """Error for StatefulSet related operations."""
-
-
 class PebbleServiceError(CharmError):
     """Error for pebble related operations."""
 

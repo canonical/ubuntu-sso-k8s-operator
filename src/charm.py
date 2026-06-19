@@ -22,7 +22,6 @@ from charms.redis_k8s.v0.redis import (
     RedisRequires,
 )
 from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
-from lightkube import Client
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
@@ -54,7 +53,6 @@ from configs import (
     GoogleSAMLKey,
     JujuSecretResolver,
     KubernetesResources,
-    StatefulSetResource,
 )
 from constants import (
     CACHE_INTEGRATION_NAME,
@@ -114,11 +112,6 @@ class UbuntuSSOCharm(CharmBase):
         self._workload_service = WorkloadService(self.unit)
         self._pebble_service = PebbleService(self.unit)
         self._cli = CommandLine(self._container)
-
-        self._k8s_client = Client(field_manager=self.app.name)
-        self._statefulset = StatefulSetResource(
-            client=self._k8s_client, namespace=self.model.name, name=self.app.name
-        )
 
         # Lifecycle event handlers
         self.framework.observe(self.on.leader_elected, self._on_leader_elected)
