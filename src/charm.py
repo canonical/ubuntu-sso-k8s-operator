@@ -22,12 +22,6 @@ from charms.redis_k8s.v0.redis import (
     RedisRequires,
 )
 from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
-from charms.traefik_k8s.v2.ingress import (
-    IngressPerAppReadyEvent,
-    IngressPerAppRequirer,
-    IngressPerAppRevokedEvent,
-)
-from lightkube import Client
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
@@ -59,18 +53,15 @@ from configs import (
     GoogleSAMLKey,
     JujuSecretResolver,
     KubernetesResources,
-    StatefulSetResource,
 )
 from constants import (
     CACHE_INTEGRATION_NAME,
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
-    INGRESS_INTEGRATION_NAME,
     INTERNAL_ROUTE_INTEGRATION_NAME,
     LOGGING_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_ROUTE_INTEGRATION_NAME,
-    UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
 from exceptions import (
@@ -82,7 +73,6 @@ from exceptions import (
 from integrations import (
     CacheIntegration,
     DatabaseConfig,
-    IngressIntegration,
     InternalRouteIntegration,
     PeerData,
     PublicRouteIntegration,
@@ -95,8 +85,10 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
+    internal_route_integration_exists,
     migration_is_ready,
     peer_integration_exists,
+    public_route_integration_exists,
     secrets_is_ready,
     utcnow,
 )
@@ -120,11 +112,6 @@ class UbuntuSSOCharm(CharmBase):
         self._workload_service = WorkloadService(self.unit)
         self._pebble_service = PebbleService(self.unit)
         self._cli = CommandLine(self._container)
-
-        self._k8s_client = Client(field_manager=self.app.name)
-        self._statefulset = StatefulSetResource(
-            client=self._k8s_client, namespace=self.model.name, name=self.app.name
-        )
 
         # Lifecycle event handlers
         self.framework.observe(self.on.leader_elected, self._on_leader_elected)
@@ -158,23 +145,6 @@ class UbuntuSSOCharm(CharmBase):
             self._on_database_relation_broken,
         )
 
-        # Ingress integration
-        self.ingress_requirer = IngressPerAppRequirer(
-            self,
-            relation_name=INGRESS_INTEGRATION_NAME,
-            port=UBUNTU_SSO_SERVER_HTTP_PORT,
-            strip_prefix=True,
-        )
-        self.ingress_integration = IngressIntegration(self.ingress_requirer)
-        self.framework.observe(
-            self.ingress_requirer.on.ready,
-            self._on_ingress_ready,
-        )
-        self.framework.observe(
-            self.ingress_requirer.on.revoked,
-            self._on_ingress_revoked,
-        )
-
         # Public route integration
         self.public_route_requirer = TraefikRouteRequirer(
             self,
@@ -196,7 +166,7 @@ class UbuntuSSOCharm(CharmBase):
             self._on_public_route_broken,
         )
 
-        # Internal route integration (admin-only, optional)
+        # Internal route integration
         self.internal_route_requirer = TraefikRouteRequirer(
             self,
             relation=self.model.get_relation(INTERNAL_ROUTE_INTEGRATION_NAME),
@@ -349,12 +319,6 @@ class UbuntuSSOCharm(CharmBase):
     def _on_database_relation_broken(self, event: RelationBrokenEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_ingress_ready(self, event: IngressPerAppReadyEvent) -> None:
-        self._holistic_handler(event)
-
-    def _on_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
-        self._holistic_handler(event)
-
     def _on_public_route_changed(self, event: RelationJoinedEvent | RelationChangedEvent) -> None:
         # This is needed due to how traefik_route lib handles the event
         self.public_route_requirer._relation = event.relation
@@ -411,23 +375,26 @@ class UbuntuSSOCharm(CharmBase):
         if not peer_integration_exists(self):
             event.add_status(WaitingStatus(f"Missing integration {PEER_INTEGRATION_NAME}"))
 
-        if not database_integration_exists(self):
-            event.add_status(BlockedStatus(f"Missing integration {DATABASE_INTEGRATION_NAME}"))
+        for condition, name in (
+            (database_integration_exists, DATABASE_INTEGRATION_NAME),
+            (cache_integration_exists, CACHE_INTEGRATION_NAME),
+            (public_route_integration_exists, PUBLIC_ROUTE_INTEGRATION_NAME),
+            (internal_route_integration_exists, INTERNAL_ROUTE_INTEGRATION_NAME),
+        ):
+            if not condition(self):
+                event.add_status(BlockedStatus(f"Missing integration {name}"))
 
         if not database_resource_is_created(self):
             event.add_status(WaitingStatus("Waiting for database creation"))
 
-        if not cache_integration_exists(self):
-            event.add_status(BlockedStatus(f"Missing integration {CACHE_INTEGRATION_NAME}"))
-
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
 
-        if self.unit.is_leader() and not migration_is_ready(self):
-            event.add_status(WaitingStatus("Waiting for database migration"))
-
-        if not self.unit.is_leader() and not migration_is_ready(self):
-            event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
+        if not migration_is_ready(self):
+            if self.unit.is_leader():
+                event.add_status(WaitingStatus("Waiting for database migration"))
+            else:
+                event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
 
         if can_connect and self._workload_service.is_down:
             event.add_status(

@@ -40,7 +40,8 @@ Deploy dependency charms:
 ```shell
 juju deploy postgresql-k8s --channel 14/stable --trust
 juju deploy redis-k8s --channel edge --trust
-juju deploy traefik-k8s --channel latest/stable --trust
+juju deploy traefik-k8s public-ingress --channel latest/stable --trust
+juju deploy traefik-k8s internal-ingress --channel latest/stable --trust
 ```
 
 Integrate Ubuntu SSO charm with its required integrations:
@@ -48,7 +49,8 @@ Integrate Ubuntu SSO charm with its required integrations:
 ```shell
 juju integrate ubuntu-sso postgresql-k8s
 juju integrate ubuntu-sso redis-k8s
-juju integrate ubuntu-sso:public-route traefik-k8s:traefik-route
+juju integrate ubuntu-sso:public-route public-ingress:traefik-route
+juju integrate ubuntu-sso:public-route internal-ingress:traefik-route
 ```
 
 ### Configurations and secrets
@@ -101,11 +103,17 @@ Ubuntu SSO charm requires an integration with
 Ubuntu SSO charm requires an integration with
 [redis-k8s-operator](https://github.com/canonical/redis-k8s-operator).
 
-### Ingress (via traefik-route)
+### Public Ingress (via traefik-route)
 
 Ubuntu SSO charm requires an integration with
 [traefik-k8s-operator](https://github.com/canonical/traefik-k8s-operator)
-for ingress routing using the `traefik-route` interface.
+for public ingress routing using the `traefik-route` interface.
+
+### Internal Ingress (via traefik-route)
+
+Ubuntu SSO charm requires an integration with
+[traefik-k8s-operator](https://github.com/canonical/traefik-k8s-operator)
+for Django admin site routing using the `traefik-route` interface.
 
 ## Observability
 

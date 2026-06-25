@@ -23,11 +23,6 @@ def mocked_k8s_resource_patch(mocker: MockerFixture) -> None:
     )
 
 
-@pytest.fixture(autouse=True)
-def mocked_k8s_client(mocker: MockerFixture) -> None:
-    mocker.patch("charm.Client", autospec=True)
-
-
 @pytest.fixture
 def mocked_container() -> MagicMock:
     return create_autospec(Container)
@@ -129,4 +124,12 @@ def cache_integration() -> testing.Relation:
         remote_app_data={
             "leader-host": "redis-k8s-0.redis-k8s-endpoints.testing.svc.cluster.local"
         },
+    )
+
+
+@pytest.fixture
+def django_secret() -> testing.Secret:
+    return testing.Secret(
+        {"secret": "test-secret-key"},
+        label="django_secret_key",
     )
