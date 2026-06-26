@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.2](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.0.1...v1.0.2) (2026-06-26)
+
+
+### Bug Fixes
+
+* disable charmcraftcache ([bbfb551](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/bbfb551a19b870eeb28ffab645fe73e54e34efd3))
+* disable charmcraftcache ([4383843](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/43838432a6d51ab0891d209c1de06f1e9c379729))
+
 ## [1.0.1](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.0.0...v1.0.1) (2026-06-26)
 
 
