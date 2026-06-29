@@ -31,7 +31,7 @@ jobs:
       channel: ${{ steps.export.outputs.channel }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
 
@@ -53,13 +53,13 @@ jobs:
 
   build:
     name: Build charm
-    uses: canonical/identity-team/.github/workflows/_charm-build.yaml@5830f3e6723de07cb5b7ccb6c84031d8b2964c62 # v1.11.4
+    uses: canonical/identity-team/.github/workflows/_charm-build.yaml@d494c16b0ad34b623776893a37c2f70046d0587c # v1.12.1
     with:
       use-charmcraftcache: false
 
   scan:
     needs: build
-    uses: canonical/identity-team/.github/workflows/_secscan.yaml@5830f3e6723de07cb5b7ccb6c84031d8b2964c62 # v1.11.4
+    uses: canonical/identity-team/.github/workflows/_secscan.yaml@d494c16b0ad34b623776893a37c2f70046d0587c # v1.12.1
     with:
       artifacts-format: charm
       artifacts-key: ${{ needs.build.outputs.artifacts-key }}
@@ -76,7 +76,7 @@ jobs:
       channel: ${{ steps.parse-inputs.outputs.destination_channel }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
 
