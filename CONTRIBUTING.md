@@ -69,7 +69,7 @@ password: <password>
 EOF
 
 # Deploy the charm
-juju deploy ./ubuntu-sso_ubuntu@22.04-amd64.charm --resource oci-image=./image.yaml --trust
+juju deploy ./ubuntu-sso_amd64.charm --resource oci-image=./image.yaml --trust
 
 # Run SMTP server
 skaffold dev
