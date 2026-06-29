@@ -3,6 +3,8 @@
 
 name: ubuntu-sso
 type: charm
+base: ubuntu@26.04
+build-base: ubuntu@devel
 title: Ubuntu SSO
 summary: |
   Ubuntu Single Sign-On (SSO) is a service that allows users to log in to multiple Ubuntu-related sites using a single set of credentials.
@@ -298,7 +300,11 @@ actions:
 
 parts:
   charm:
-    plugin: charm
+    plugin: python
+    source: .
+    python-requirements:
+      - requirements.txt
+
 
 platforms:
-  ubuntu@22.04:amd64:
+  amd64:
