@@ -9,8 +9,7 @@ from urllib.parse import urlparse
 
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
 from charms.redis_k8s.v0.redis import RedisRequires
-from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
-from jinja2 import Template
+from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from ops import Model
 from typing_extensions import Self
 
@@ -103,37 +102,14 @@ class DatabaseConfig:
         )
 
 
-class PublicRouteIntegration:
-    def __init__(self, requirer: TraefikRouteRequirer) -> None:
-        self.requirer = requirer
-        self._charm = requirer._charm
+class PublicIngressIntegration:
+    def __init__(self, requirer: IngressPerAppRequirer) -> None:
+        self.ingress_requirer = requirer
+        self._charm = requirer.charm
 
     @property
     def url(self) -> str:
-        if not (external_host := self.requirer.external_host):
-            return ""
-
-        external_endpoint = f"{self.requirer.scheme}://{external_host}"
-        return external_endpoint
-
-    @property
-    def config(self) -> dict:
-        if not self.url:
-            return {}
-
-        with open("templates/public-route.j2", "r") as file:
-            template = Template(file.read())
-
-        model, app = self._charm.model.name, self._charm.app.name
-        external_host = urlparse(self.url).hostname
-        return json.loads(
-            template.render(
-                model=model,
-                app=app,
-                port=UBUNTU_SSO_SERVER_HTTP_PORT,
-                external_host=external_host,
-            )
-        )
+        return self.ingress_requirer.url if self.ingress_requirer.is_ready() else ""
 
     def to_service_configs(self) -> ServiceConfigs:
         hostnames = [f"{self._charm.app.name}.{self._charm.model.name}.svc.cluster.local"]
@@ -156,41 +132,20 @@ class PublicRouteIntegration:
                 ),
             }
 
+        parsed_url = urlparse(url)
         return {
-            "SSO_ROOT_URL": url,
+            "SSO_ROOT_URL": f"{parsed_url.scheme}://{parsed_url.netloc}",
         }
 
 
-class InternalRouteIntegration:
-    def __init__(self, requirer: TraefikRouteRequirer) -> None:
-        self.requirer = requirer
-        self._charm = requirer._charm
+class InternalIngressIntegration:
+    def __init__(self, requirer: IngressPerAppRequirer) -> None:
+        self.ingress_requirer = requirer
+        self._charm = requirer.charm
 
     @property
     def url(self) -> str:
-        if not (external_host := self.requirer.external_host):
-            return ""
-
-        return f"{self.requirer.scheme}://{external_host}"
-
-    @property
-    def config(self) -> dict:
-        if not self.url:
-            return {}
-
-        with open("templates/internal-route.j2", "r") as file:
-            template = Template(file.read())
-
-        model, app = self._charm.model.name, self._charm.app.name
-        external_host = urlparse(self.url).hostname
-        return json.loads(
-            template.render(
-                model=model,
-                app=app,
-                port=UBUNTU_SSO_SERVER_HTTP_PORT,
-                external_host=external_host,
-            )
-        )
+        return self.ingress_requirer.url if self.ingress_requirer.is_ready() else ""
 
     def to_service_configs(self) -> ServiceConfigs:
         admin_hostnames: list[str] = []
