@@ -32,7 +32,6 @@ from ops import (
     EventBase,
     LeaderElectedEvent,
     PebbleReadyEvent,
-    RelationJoinedEvent,
     StartEvent,
     UpdateStatusEvent,
 )
@@ -90,7 +89,6 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
-    internal_ingress_integration_exists,
     migration_is_ready,
     peer_integration_exists,
     public_ingress_integration_exists,
@@ -174,7 +172,9 @@ class UbuntuSSOCharm(CharmBase):
             port=UBUNTU_SSO_SERVER_HTTP_PORT,
             strip_prefix=True,
         )
-        self.internal_ingress_integration = InternalIngressIntegration(self.internal_ingress_requirer)
+        self.internal_ingress_integration = InternalIngressIntegration(
+            self.internal_ingress_requirer
+        )
         self.framework.observe(
             self.internal_ingress_requirer.on.ready,
             self._on_internal_ingress_ready,

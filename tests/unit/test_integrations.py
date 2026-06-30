@@ -251,7 +251,9 @@ class TestInternalIngressIntegration:
         return requirer
 
     @pytest.fixture
-    def internal_ingress_integration(self, mocked_requirer: MagicMock) -> InternalIngressIntegration:
+    def internal_ingress_integration(
+        self, mocked_requirer: MagicMock
+    ) -> InternalIngressIntegration:
         return InternalIngressIntegration(mocked_requirer)
 
     def test_url_when_not_ready(
