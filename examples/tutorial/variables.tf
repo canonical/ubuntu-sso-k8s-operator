@@ -88,3 +88,15 @@ variable "httpreq_password" {
   sensitive   = true
   default     = "password"
 }
+
+variable "ingress_configurator" {
+  description = "The configurations of the ingress configurator application."
+  type = object({
+    units   = optional(number, 1)
+    channel = optional(string, "latest/stable")
+    base    = optional(string, "ubuntu@24.04")
+    config  = optional(map(string), {})
+  })
+  default = {}
+}
+

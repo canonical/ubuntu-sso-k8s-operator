@@ -16,11 +16,11 @@ resource "juju_offer" "redis" {
   model_uuid       = juju_model.core.uuid
 }
 
-# Offer the Traefik public-route endpoint (traefik-route interface)
-resource "juju_offer" "traefik_route" {
-  name             = "traefik-route"
-  application_name = module.ingress.app_name
-  endpoints        = ["traefik-route"]
+# Offer the ingress-configurator endpoint (ingress interface)
+resource "juju_offer" "ingress_configurator" {
+  name             = "ingress-configurator"
+  application_name = module.ingress_configurator.app_name
+  endpoints        = ["ingress"]
   model_uuid       = juju_model.core.uuid
 }
 
@@ -38,6 +38,22 @@ resource "juju_integration" "ingress_lego" {
   application {
     name     = module.lego.app_name
     endpoint = "certificates"
+  }
+}
+
+resource "juju_integration" "ingress_configurator_traefik" {
+  depends_on = [module.ingress, module.ingress_configurator]
+
+  model_uuid = juju_model.core.uuid
+
+  application {
+    name     = module.ingress_configurator.app_name
+    endpoint = "ingress"
+  }
+
+  application {
+    name     = module.ingress.app_name
+    endpoint = "upstream-ingress"
   }
 }
 
@@ -71,16 +87,16 @@ resource "juju_integration" "sso_cache" {
   }
 }
 
-# Integrate SSO public-route requires endpoint with Traefik route offer
-resource "juju_integration" "sso_public_route" {
+# Integrate SSO public-ingress requires endpoint with Ingress Configurator offer
+resource "juju_integration" "sso_public_ingress" {
   model_uuid = juju_model.sso.uuid
 
   application {
     name     = module.ubuntu_sso.app_name
-    endpoint = "public-route"
+    endpoint = "public-ingress"
   }
 
   application {
-    offer_url = juju_offer.traefik_route.url
+    offer_url = juju_offer.ingress_configurator.url
   }
 }

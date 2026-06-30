@@ -101,33 +101,31 @@ resource "juju_integration" "sso_cache" {
   }
 }
 
-# Integrate SSO public-route and internal-route
-resource "juju_integration" "sso_public_route" {
+# Integrate SSO public-ingress and internal-ingress
+resource "juju_integration" "sso_public_ingress" {
   model_uuid = data.juju_model.sso.uuid
 
   application {
     name     = module.ubuntu_sso.app_name
-    endpoint = "public-route"
+    endpoint = "public-ingress"
   }
 
   application {
-    name = module.ingress.app_name
-    endpoint = "traefik-route"
-
+    name     = module.ingress_configurator_public.app_name
+    endpoint = "ingress"
   }
 }
 
-resource "juju_integration" "sso_internal_route" {
+resource "juju_integration" "sso_internal_ingress" {
   model_uuid = data.juju_model.sso.uuid
 
   application {
     name     = module.ubuntu_sso.app_name
-    endpoint = "internal-route"
+    endpoint = "internal-ingress"
   }
 
   application {
-    name = module.internal_ingress.app_name
-    endpoint = "traefik-route"
-
+    name     = module.ingress_configurator_internal.app_name
+    endpoint = "ingress"
   }
 }

@@ -78,6 +78,23 @@ module "ingress" {
   constraints = var.constraints
 }
 
+# Deploy ingress configurator for the public ingress
+module "ingress_configurator" {
+  depends_on = [juju_model.core]
+  source     = "github.com/canonical/ingress-configurator-operator//terraform?ref=main"
+
+  model_uuid = juju_model.core.uuid
+  app_name   = "ingress-configurator"
+
+  channel = var.ingress_configurator.channel
+  base    = var.ingress_configurator.base
+  units   = var.ingress_configurator.units
+  config  = merge(var.ingress_configurator.config, {"hostname": var.external_hostname})
+  trust   = true
+
+  constraints = var.constraints
+}
+
 # Deploy the Ubuntu SSO charm in the sso model using the local module
 module "ubuntu_sso" {
   source = "../../terraform"
