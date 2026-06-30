@@ -96,22 +96,22 @@ def database_integration() -> testing.Relation:
 
 
 @pytest.fixture
-def public_route_integration() -> testing.Relation:
+def public_ingress_integration() -> testing.Relation:
     return testing.Relation(
-        endpoint="public-route",
-        interface="traefik-route",
-        remote_app_name="public-route",
-        remote_app_data={"external_host": "test.example.com", "scheme": "https"},
+        endpoint="public-ingress",
+        interface="ingress",
+        remote_app_name="public-ingress",
+        remote_app_data={"ingress": '{"url": "https://test.example.com"}'},
     )
 
 
 @pytest.fixture
-def internal_route_integration() -> testing.Relation:
+def internal_ingress_integration() -> testing.Relation:
     return testing.Relation(
-        endpoint="internal-route",
-        interface="traefik-route",
-        remote_app_name="internal-route",
-        remote_app_data={"external_host": "admin.internal.example.com", "scheme": "https"},
+        endpoint="internal-ingress",
+        interface="ingress",
+        remote_app_name="internal-ingress",
+        remote_app_data={"ingress": '{"url": "https://admin.internal.example.com"}'},
     )
 
 

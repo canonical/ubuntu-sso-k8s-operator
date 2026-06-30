@@ -70,8 +70,8 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
 
     juju.integrate(UBUNTU_SSO_APP, f"{DB_APP}:database")
     juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:redis")
-    juju.integrate(f"{UBUNTU_SSO_APP}:public-route", TRAEFIK_APP)
-    juju.integrate(f"{UBUNTU_SSO_APP}:internal-route", INTERNAL_TRAEFIK_APP)
+    juju.integrate(f"{UBUNTU_SSO_APP}:public-ingress", f"{TRAEFIK_APP}:ingress")
+    juju.integrate(f"{UBUNTU_SSO_APP}:internal-ingress", f"{INTERNAL_TRAEFIK_APP}:ingress")
 
     juju.wait(
         ready=all_active(
@@ -106,16 +106,16 @@ def test_cache_integration(cache_integration_data: dict | None) -> None:
     assert cache_integration_data["leader-host"]
 
 
-def test_public_route_integration(public_route_integration_data: dict | None) -> None:
-    assert public_route_integration_data, "Public route integration data is empty."
-    assert public_route_integration_data["external_host"] == "sso.canonical.com"
-    assert public_route_integration_data["scheme"] == "http"
+def test_public_ingress_integration(public_ingress_integration_data: dict | None) -> None:
+    assert public_ingress_integration_data, "Public ingress integration data is empty."
+    assert "ingress" in public_ingress_integration_data
+    assert "sso.canonical.com" in public_ingress_integration_data["ingress"]
 
 
-def test_internal_route_integration(internal_route_integration_data: dict | None) -> None:
-    assert internal_route_integration_data, "Internal route integration data is empty."
-    assert internal_route_integration_data["external_host"] == "admin.sso.internal"
-    assert internal_route_integration_data["scheme"] == "http"
+def test_internal_ingress_integration(internal_ingress_integration_data: dict | None) -> None:
+    assert internal_ingress_integration_data, "Internal ingress integration data is empty."
+    assert "ingress" in internal_ingress_integration_data
+    assert "admin.sso.internal" in internal_ingress_integration_data["ingress"]
 
 
 def test_scale_up(juju: jubilant.Juju) -> None:

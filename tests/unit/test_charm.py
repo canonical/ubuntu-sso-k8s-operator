@@ -245,156 +245,62 @@ class TestDatabaseRelationBrokenEvent:
         mocked_charm_holistic_handler.assert_called_once()
 
 
-class TestPublicRouteChangedEvent:
-    def test_when_public_route_not_ready(
+class TestPublicIngressReadyEvent:
+    def test_when_public_ingress_ready(
         self,
         mocked_charm_holistic_handler: MagicMock,
-        public_route_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(containers={container}, relations=[public_route_integration])
+        state_in = testing.State(containers={container}, relations=[public_ingress_integration])
 
-        with patch("charm.TraefikRouteRequirer.is_ready", return_value=False):
-            ctx.run(ctx.on.relation_changed(public_route_integration), state_in)
-
-        mocked_charm_holistic_handler.assert_not_called()
-
-    def test_when_public_route_ready_and_leader(
-        self,
-        mocked_charm_holistic_handler: MagicMock,
-        public_route_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container},
-            relations=[public_route_integration],
-            leader=True,
-        )
-
-        with (
-            patch("charm.TraefikRouteRequirer.is_ready", return_value=True),
-            patch("charm.TraefikRouteRequirer.submit_to_traefik") as mocked_submit_to_traefik,
-        ):
-            ctx.run(ctx.on.relation_joined(public_route_integration), state_in)
-
-        mocked_submit_to_traefik.assert_called_once()
-        mocked_charm_holistic_handler.assert_called_once()
-
-    def test_when_public_route_ready_but_not_leader(
-        self,
-        mocked_charm_holistic_handler: MagicMock,
-        public_route_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container},
-            relations=[public_route_integration],
-            leader=False,
-        )
-
-        with (
-            patch("charm.TraefikRouteRequirer.is_ready", return_value=True),
-            patch("charm.TraefikRouteRequirer.submit_to_traefik") as mocked_submit_to_traefik,
-        ):
-            ctx.run(ctx.on.relation_changed(public_route_integration), state_in)
-
-        mocked_submit_to_traefik.assert_not_called()
-        mocked_charm_holistic_handler.assert_called_once()
-
-
-class TestPublicRouteBrokenEvent:
-    def test_when_event_emitted(
-        self,
-        mocked_charm_holistic_handler: MagicMock,
-        public_route_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(containers={container}, relations=[public_route_integration])
-
-        ctx.run(ctx.on.relation_broken(public_route_integration), state_in)
+        ctx.run(ctx.on.relation_changed(public_ingress_integration), state_in)
 
         mocked_charm_holistic_handler.assert_called_once()
 
 
-class TestInternalRouteChangedEvent:
-    def test_when_internal_route_not_ready(
+class TestPublicIngressRevokedEvent:
+    def test_when_public_ingress_revoked(
         self,
         mocked_charm_holistic_handler: MagicMock,
-        internal_route_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(containers={container}, relations=[internal_route_integration])
+        state_in = testing.State(containers={container}, relations=[public_ingress_integration])
 
-        with patch("charm.TraefikRouteRequirer.is_ready", return_value=False):
-            ctx.run(ctx.on.relation_changed(internal_route_integration), state_in)
+        ctx.run(ctx.on.relation_broken(public_ingress_integration), state_in)
 
-        mocked_charm_holistic_handler.assert_not_called()
-
-    def test_when_internal_route_ready_and_leader(
-        self,
-        mocked_charm_holistic_handler: MagicMock,
-        internal_route_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container},
-            relations=[internal_route_integration],
-            leader=True,
-        )
-
-        with (
-            patch("charm.TraefikRouteRequirer.is_ready", return_value=True),
-            patch("charm.TraefikRouteRequirer.submit_to_traefik") as mocked_submit_to_traefik,
-        ):
-            ctx.run(ctx.on.relation_joined(internal_route_integration), state_in)
-
-        mocked_submit_to_traefik.assert_called_once()
-        # The submitted config MUST route only /admin and /assets.
-        submitted_config = mocked_submit_to_traefik.call_args.args[0]
-        for router in submitted_config["http"]["routers"].values():
-            assert router["rule"] == "PathPrefix(`/admin`) || PathPrefix(`/assets`)"
-        mocked_charm_holistic_handler.assert_called_once()
-
-    def test_when_internal_route_ready_but_not_leader(
-        self,
-        mocked_charm_holistic_handler: MagicMock,
-        internal_route_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container},
-            relations=[internal_route_integration],
-            leader=False,
-        )
-
-        with (
-            patch("charm.TraefikRouteRequirer.is_ready", return_value=True),
-            patch("charm.TraefikRouteRequirer.submit_to_traefik") as mocked_submit_to_traefik,
-        ):
-            ctx.run(ctx.on.relation_changed(internal_route_integration), state_in)
-
-        mocked_submit_to_traefik.assert_not_called()
         mocked_charm_holistic_handler.assert_called_once()
 
 
-class TestInternalRouteBrokenEvent:
-    def test_when_event_emitted(
+class TestInternalIngressReadyEvent:
+    def test_when_internal_ingress_ready(
         self,
         mocked_charm_holistic_handler: MagicMock,
-        internal_route_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(containers={container}, relations=[internal_route_integration])
+        state_in = testing.State(containers={container}, relations=[internal_ingress_integration])
 
-        ctx.run(ctx.on.relation_broken(internal_route_integration), state_in)
+        ctx.run(ctx.on.relation_changed(internal_ingress_integration), state_in)
+
+        mocked_charm_holistic_handler.assert_called_once()
+
+
+class TestInternalIngressRevokedEvent:
+    def test_when_internal_ingress_revoked(
+        self,
+        mocked_charm_holistic_handler: MagicMock,
+        internal_ingress_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, relations=[internal_ingress_integration])
+
+        ctx.run(ctx.on.relation_broken(internal_ingress_integration), state_in)
 
         mocked_charm_holistic_handler.assert_called_once()
 

@@ -146,13 +146,13 @@ def app_integration_data(juju: jubilant.Juju) -> Callable:
 
 
 @pytest.fixture
-def public_route_integration_data(app_integration_data: Callable) -> dict | None:
-    return app_integration_data(UBUNTU_SSO_APP, "public-route")
+def public_ingress_integration_data(app_integration_data: Callable) -> dict | None:
+    return app_integration_data(UBUNTU_SSO_APP, "public-ingress")
 
 
 @pytest.fixture
-def internal_route_integration_data(app_integration_data: Callable) -> dict | None:
-    return app_integration_data(UBUNTU_SSO_APP, "internal-route")
+def internal_ingress_integration_data(app_integration_data: Callable) -> dict | None:
+    return app_integration_data(UBUNTU_SSO_APP, "internal-ingress")
 
 
 @pytest.fixture
