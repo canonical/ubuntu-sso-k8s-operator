@@ -389,8 +389,8 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
-        public_route_integration: testing.Relation,
-        internal_route_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=False)
@@ -399,8 +399,8 @@ class TestHolisticHandler:
             relations=[
                 peer_integration,
                 database_integration,
-                public_route_integration,
-                internal_route_integration,
+                public_ingress_integration,
+                internal_ingress_integration,
             ],
             secrets={django_secret},
         )
@@ -416,8 +416,8 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
-        public_route_integration: testing.Relation,
-        internal_route_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
@@ -426,8 +426,8 @@ class TestHolisticHandler:
             relations=[
                 peer_integration,
                 database_integration,
-                public_route_integration,
-                internal_route_integration,
+                public_ingress_integration,
+                internal_ingress_integration,
             ],
             secrets={django_secret},
         )
@@ -456,8 +456,8 @@ class TestHolisticHandler:
         django_secret: testing.Secret,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
-        public_route_integration: testing.Relation,
-        internal_route_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
@@ -468,8 +468,8 @@ class TestHolisticHandler:
                 peer_integration,
                 database_integration,
                 cache_integration,
-                public_route_integration,
-                internal_route_integration,
+                public_ingress_integration,
+                internal_ingress_integration,
             ],
             secrets={django_secret},
             leader=True,

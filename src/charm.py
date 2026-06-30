@@ -90,10 +90,10 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
-    internal_route_integration_exists,
+    internal_ingress_integration_exists,
     migration_is_ready,
     peer_integration_exists,
-    public_route_integration_exists,
+    public_ingress_integration_exists,
     secrets_is_ready,
     utcnow,
 )
@@ -341,8 +341,7 @@ class UbuntuSSOCharm(CharmBase):
         for condition, name in (
             (database_integration_exists, DATABASE_INTEGRATION_NAME),
             (cache_integration_exists, CACHE_INTEGRATION_NAME),
-            (public_route_integration_exists, PUBLIC_ROUTE_INTEGRATION_NAME),
-            (internal_route_integration_exists, INTERNAL_ROUTE_INTEGRATION_NAME),
+            (public_ingress_integration_exists, PUBLIC_INGRESS_INTEGRATION_NAME),
         ):
             if not condition(self):
                 event.add_status(BlockedStatus(f"Missing integration {name}"))

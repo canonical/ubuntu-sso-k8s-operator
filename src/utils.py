@@ -10,9 +10,9 @@ from ops import CharmBase
 from constants import (
     CACHE_INTEGRATION_NAME,
     DATABASE_INTEGRATION_NAME,
-    INTERNAL_ROUTE_INTEGRATION_NAME,
+    INTERNAL_INGRESS_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
-    PUBLIC_ROUTE_INTEGRATION_NAME,
+    PUBLIC_INGRESS_INTEGRATION_NAME,
     WORKLOAD_CONTAINER,
 )
 
@@ -49,8 +49,8 @@ def integration_existence(integration_name: str) -> Condition:
 peer_integration_exists = integration_existence(PEER_INTEGRATION_NAME)
 database_integration_exists = integration_existence(DATABASE_INTEGRATION_NAME)
 cache_integration_exists = integration_existence(CACHE_INTEGRATION_NAME)
-public_route_integration_exists = integration_existence(PUBLIC_ROUTE_INTEGRATION_NAME)
-internal_route_integration_exists = integration_existence(INTERNAL_ROUTE_INTEGRATION_NAME)
+public_ingress_integration_exists = integration_existence(PUBLIC_INGRESS_INTEGRATION_NAME)
+internal_ingress_integration_exists = integration_existence(INTERNAL_INGRESS_INTEGRATION_NAME)
 
 
 def container_connectivity(charm: CharmBase) -> bool:
@@ -69,14 +69,12 @@ def migration_is_ready(charm: "UbuntuSSOCharm") -> bool:
     return not charm.migration_needed
 
 
-# Condition failure causes early return without doing anything
 NOOP_CONDITIONS: tuple[Condition, ...] = (
     peer_integration_exists,
     database_integration_exists,
     database_resource_is_created,
     secrets_is_ready,
-    public_route_integration_exists,
-    internal_route_integration_exists,
+    public_ingress_integration_exists,
 )
 
 # Condition failure causes early return with corresponding event deferred
