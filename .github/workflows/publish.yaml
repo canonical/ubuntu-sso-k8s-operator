@@ -72,6 +72,8 @@ jobs:
       - build
       - check
       - scan
+    permissions:
+      contents: write
     outputs:
       channel: ${{ steps.parse-inputs.outputs.destination_channel }}
     steps:
