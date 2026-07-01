@@ -21,14 +21,17 @@ from charms.redis_k8s.v0.redis import (
     RedisRelationUpdatedEvent,
     RedisRequires,
 )
-from charms.traefik_k8s.v0.traefik_route import TraefikRouteRequirer
+from charms.traefik_k8s.v2.ingress import (
+    IngressPerAppReadyEvent,
+    IngressPerAppRequirer,
+    IngressPerAppRevokedEvent,
+)
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
     EventBase,
     LeaderElectedEvent,
     PebbleReadyEvent,
-    RelationJoinedEvent,
     StartEvent,
     UpdateStatusEvent,
 )
@@ -58,10 +61,11 @@ from constants import (
     CACHE_INTEGRATION_NAME,
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
-    INTERNAL_ROUTE_INTEGRATION_NAME,
+    INTERNAL_INGRESS_INTEGRATION_NAME,
     LOGGING_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
-    PUBLIC_ROUTE_INTEGRATION_NAME,
+    PUBLIC_INGRESS_INTEGRATION_NAME,
+    UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
 from exceptions import (
@@ -73,9 +77,9 @@ from exceptions import (
 from integrations import (
     CacheIntegration,
     DatabaseConfig,
-    InternalRouteIntegration,
+    InternalIngressIntegration,
     PeerData,
-    PublicRouteIntegration,
+    PublicIngressIntegration,
 )
 from services import PebbleService, WorkloadService
 from utils import (
@@ -85,10 +89,9 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
-    internal_route_integration_exists,
     migration_is_ready,
     peer_integration_exists,
-    public_route_integration_exists,
+    public_ingress_integration_exists,
     secrets_is_ready,
     utcnow,
 )
@@ -145,46 +148,40 @@ class UbuntuSSOCharm(CharmBase):
             self._on_database_relation_broken,
         )
 
-        # Public route integration
-        self.public_route_requirer = TraefikRouteRequirer(
+        # Public ingress integration
+        self.public_ingress_requirer = IngressPerAppRequirer(
             self,
-            relation=self.model.get_relation(PUBLIC_ROUTE_INTEGRATION_NAME),
-            relation_name=PUBLIC_ROUTE_INTEGRATION_NAME,
-            raw=True,
+            relation_name=PUBLIC_INGRESS_INTEGRATION_NAME,
+            port=UBUNTU_SSO_SERVER_HTTP_PORT,
+            strip_prefix=True,
         )
-        self.public_route_integration = PublicRouteIntegration(self.public_route_requirer)
+        self.public_ingress_integration = PublicIngressIntegration(self.public_ingress_requirer)
         self.framework.observe(
-            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_joined,
-            self._on_public_route_changed,
-        )
-        self.framework.observe(
-            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_changed,
-            self._on_public_route_changed,
+            self.public_ingress_requirer.on.ready,
+            self._on_public_ingress_ready,
         )
         self.framework.observe(
-            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_broken,
-            self._on_public_route_broken,
+            self.public_ingress_requirer.on.revoked,
+            self._on_public_ingress_revoked,
         )
 
-        # Internal route integration
-        self.internal_route_requirer = TraefikRouteRequirer(
+        # Internal ingress integration
+        self.internal_ingress_requirer = IngressPerAppRequirer(
             self,
-            relation=self.model.get_relation(INTERNAL_ROUTE_INTEGRATION_NAME),
-            relation_name=INTERNAL_ROUTE_INTEGRATION_NAME,
-            raw=True,
+            relation_name=INTERNAL_INGRESS_INTEGRATION_NAME,
+            port=UBUNTU_SSO_SERVER_HTTP_PORT,
+            strip_prefix=True,
         )
-        self.internal_route_integration = InternalRouteIntegration(self.internal_route_requirer)
-        self.framework.observe(
-            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_joined,
-            self._on_internal_route_changed,
+        self.internal_ingress_integration = InternalIngressIntegration(
+            self.internal_ingress_requirer
         )
         self.framework.observe(
-            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_changed,
-            self._on_internal_route_changed,
+            self.internal_ingress_requirer.on.ready,
+            self._on_internal_ingress_ready,
         )
         self.framework.observe(
-            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_broken,
-            self._on_internal_route_broken,
+            self.internal_ingress_requirer.on.revoked,
+            self._on_internal_ingress_revoked,
         )
 
         # Cache integration
@@ -233,7 +230,7 @@ class UbuntuSSOCharm(CharmBase):
     @property
     def _pebble_layer(self) -> Layer:
         return self._pebble_service.render_pebble_layer(
-            self.public_route_integration,
+            self.public_ingress_integration,
             self.charm_config,
         )
 
@@ -245,8 +242,8 @@ class UbuntuSSOCharm(CharmBase):
                 self.charm_config,
                 database_config,
                 self.django_secret,
-                self.public_route_integration,
-                self.internal_route_integration,
+                self.public_ingress_integration,
+                self.internal_ingress_integration,
                 self.cache_integration,
             ),
             GoogleSAMLCert.from_sources(self.charm_config),
@@ -319,50 +316,16 @@ class UbuntuSSOCharm(CharmBase):
     def _on_database_relation_broken(self, event: RelationBrokenEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_public_route_changed(self, event: RelationJoinedEvent | RelationChangedEvent) -> None:
-        # This is needed due to how traefik_route lib handles the event
-        self.public_route_requirer._relation = event.relation
-
-        if not self.public_route_requirer.is_ready():
-            return
-
-        if self.unit.is_leader():
-            public_route_config = self.public_route_integration.config
-            self.public_route_requirer.submit_to_traefik(public_route_config)
-
+    def _on_public_ingress_ready(self, event: IngressPerAppReadyEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_public_route_broken(self, event: RelationBrokenEvent) -> None:
-        if self.unit.is_leader():
-            logger.info("This application no longer has public-route integration")
-
-        # This is needed due to how traefik_route lib handles the event
-        self.public_route_requirer._relation = event.relation
-
+    def _on_public_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_internal_route_changed(
-        self, event: RelationJoinedEvent | RelationChangedEvent
-    ) -> None:
-        # This is needed due to how traefik_route lib handles the event
-        self.internal_route_requirer._relation = event.relation
-
-        if not self.internal_route_requirer.is_ready():
-            return
-
-        if self.unit.is_leader():
-            internal_route_config = self.internal_route_integration.config
-            self.internal_route_requirer.submit_to_traefik(internal_route_config)
-
+    def _on_internal_ingress_ready(self, event: IngressPerAppReadyEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_internal_route_broken(self, event: RelationBrokenEvent) -> None:
-        if self.unit.is_leader():
-            logger.info("This application no longer has internal-route integration")
-
-        # This is needed due to how traefik_route lib handles the event
-        self.internal_route_requirer._relation = event.relation
-
+    def _on_internal_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
         self._holistic_handler(event)
 
     def _on_redis_relation_updated(self, event: RedisRelationUpdatedEvent) -> None:
@@ -378,8 +341,7 @@ class UbuntuSSOCharm(CharmBase):
         for condition, name in (
             (database_integration_exists, DATABASE_INTEGRATION_NAME),
             (cache_integration_exists, CACHE_INTEGRATION_NAME),
-            (public_route_integration_exists, PUBLIC_ROUTE_INTEGRATION_NAME),
-            (internal_route_integration_exists, INTERNAL_ROUTE_INTEGRATION_NAME),
+            (public_ingress_integration_exists, PUBLIC_INGRESS_INTEGRATION_NAME),
         ):
             if not condition(self):
                 event.add_status(BlockedStatus(f"Missing integration {name}"))

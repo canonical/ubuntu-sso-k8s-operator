@@ -36,14 +36,14 @@ requires:
     interface: postgresql_client
     limit: 1
     optional: false
-  public-route:
-    interface: traefik_route
+  public-ingress:
+    interface: ingress
     limit: 1
     optional: false
-  internal-route:
-    interface: traefik_route
+  internal-ingress:
+    interface: ingress
     limit: 1
-    optional: false
+    optional: true
   cache:
     interface: redis
     limit: 1
