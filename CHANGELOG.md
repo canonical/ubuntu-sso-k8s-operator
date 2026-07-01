@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.0.2...v1.1.0) (2026-07-01)
+
+
+### Features
+
+* swap traefik-route relations for public and internal ingress ([1f8ca8e](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/1f8ca8e42da58332180de050bb5029ea129f5145))
+* **terraform:** add examples/tutorial multi-model deployment ([dbc9335](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/dbc9335b0e7e54d2cb84175541c86f9f86449263))
+
+
+### Bug Fixes
+
+* fix the charm publish workflow ([bc0c3da](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/bc0c3da2c6616b641506582b80fa2b84e64a7fa5))
+* fix the linting ([848d530](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/848d530d9beb5f7f74aebdabe81e757bf0b20a4c))
+
 ## [1.0.2](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.0.1...v1.0.2) (2026-06-26)
 
 
