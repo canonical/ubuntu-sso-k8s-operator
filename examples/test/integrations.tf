@@ -14,7 +14,12 @@ data "juju_offer" "haproxy_route_internal" {
   url = var.haproxy_route_internal_offer_url
 }
 
-# Integrate Ingress Configurator with HAProxy route and Traefik (public)
+# Loki logging offer
+data "juju_offer" "logging" {
+  url = var.logging_offer_url
+}
+
+# Integrate Ingress Configurator with HAProxy route (public)
 resource "juju_integration" "ingress_configurator_public_haproxy" {
   model_uuid = data.juju_model.sso.uuid
 
@@ -28,21 +33,7 @@ resource "juju_integration" "ingress_configurator_public_haproxy" {
   }
 }
 
-resource "juju_integration" "ingress_configurator_public_traefik" {
-  model_uuid = data.juju_model.sso.uuid
-
-  application {
-    name     = module.ingress_configurator_public.app_name
-    endpoint = "ingress"
-  }
-
-  application {
-    name     = module.ingress.app_name
-    endpoint = "upstream-ingress"
-  }
-}
-
-# Integrate Ingress Configurator with HAProxy route and Traefik (internal)
+# Integrate Ingress Configurator with HAProxy route (internal)
 resource "juju_integration" "ingress_configurator_internal_haproxy" {
   model_uuid = data.juju_model.sso.uuid
 
@@ -53,20 +44,6 @@ resource "juju_integration" "ingress_configurator_internal_haproxy" {
 
   application {
     offer_url = data.juju_offer.haproxy_route_internal.url
-  }
-}
-
-resource "juju_integration" "ingress_configurator_internal_traefik" {
-  model_uuid = data.juju_model.sso.uuid
-
-  application {
-    name     = module.ingress_configurator_internal.app_name
-    endpoint = "ingress"
-  }
-
-  application {
-    name     = module.internal_ingress.app_name
-    endpoint = "upstream-ingress"
   }
 }
 
@@ -96,7 +73,7 @@ resource "juju_integration" "sso_cache" {
   }
 
   application {
-    name = juju_application.redis.name
+    name     = juju_application.redis.name
     endpoint = "redis"
   }
 }
@@ -127,5 +104,19 @@ resource "juju_integration" "sso_internal_ingress" {
   application {
     name     = module.ingress_configurator_internal.app_name
     endpoint = "ingress"
+  }
+}
+
+# Integrate SSO logging requires endpoint with Loki logging offer
+resource "juju_integration" "sso_logging" {
+  model_uuid = data.juju_model.sso.uuid
+
+  application {
+    name     = module.ubuntu_sso.app_name
+    endpoint = "logging"
+  }
+
+  application {
+    offer_url = data.juju_offer.logging.url
   }
 }

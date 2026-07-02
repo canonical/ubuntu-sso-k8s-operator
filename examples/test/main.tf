@@ -18,39 +18,6 @@ resource "juju_application" "redis" {
   config = var.redis.config
 }
 
-# Deploy Traefik in the dependencies model using the official module
-module "ingress" {
-
-  source     = "github.com/canonical/traefik-k8s-operator//terraform?ref=rev259"
-  model_uuid = data.juju_model.sso.uuid
-  app_name   = "ingress"
-
-  channel = "latest/edge"
-
-  config = {
-    external_hostname = var.external_hostname
-    routing_mode      = var.routing_mode
-  }
-
-  constraints = var.constraints
-}
-
-module "internal_ingress" {
-
-  source     = "github.com/canonical/traefik-k8s-operator//terraform?ref=rev259"
-  model_uuid = data.juju_model.sso.uuid
-  app_name   = "internal-ingress"
-
-  channel = "latest/edge"
-
-  config = {
-    external_hostname = var.internal_hostname
-    routing_mode      = var.routing_mode
-  }
-
-  constraints = var.constraints
-}
-
 # Deploy ingress configurator for the public ingress
 module "ingress_configurator_public" {
   source = "github.com/canonical/ingress-configurator-operator//terraform?ref=main"
@@ -61,8 +28,12 @@ module "ingress_configurator_public" {
   channel = var.ingress_configurator.channel
   base    = var.ingress_configurator.base
   units   = var.ingress_configurator.units
-  config  = merge(var.ingress_configurator.config, {"hostname": var.external_hostname})
-  trust   = true
+  config = merge(var.ingress_configurator.config,
+    {
+      "hostname" : var.external_hostname
+      "deny-paths" : "/admin"
+  })
+  trust = true
 
   constraints = var.constraints
 }
@@ -77,10 +48,33 @@ module "ingress_configurator_internal" {
   channel = var.ingress_configurator.channel
   base    = var.ingress_configurator.base
   units   = var.ingress_configurator.units
-  config  =  merge(var.ingress_configurator.config, {"hostname": var.internal_hostname})
-  trust   = true
+  config = merge(var.ingress_configurator.config,
+    {
+      "hostname" : var.internal_hostname,
+      "paths" : "/admin,/assets"
+  })
+  trust = true
 
   constraints = var.constraints
+}
+
+# Create Juju secret for SMTP credentials
+resource "juju_secret" "smtp_credentials" {
+  model_uuid = data.juju_model.sso.uuid
+  name       = "smtp-credentials"
+  value = {
+    user     = var.smtp_username
+    password = var.smtp_password
+  }
+}
+
+# Grant access to the SMTP credentials secret to the Ubuntu SSO application
+resource "juju_access_secret" "smtp_credentials_access" {
+  model_uuid = data.juju_model.sso.uuid
+  secret_id  = juju_secret.smtp_credentials.secret_id
+  applications = [
+    module.ubuntu_sso.app_name
+  ]
 }
 
 # Deploy the Ubuntu SSO charm in the sso model using the local module
@@ -92,7 +86,16 @@ module "ubuntu_sso" {
   channel  = var.ubuntu_sso.channel
   base     = var.ubuntu_sso.base
   units    = var.ubuntu_sso.units
-  config   = var.ubuntu_sso.config
+  config = merge(var.ubuntu_sso.config, {
+    smtp_host           = var.smtp_host
+    smtp_port           = tostring(var.smtp_port)
+    smtp_tls            = tostring(var.smtp_tls)
+    smtp_relay_hostport = var.smtp_relay_hostport
+    smtp_auth           = juju_secret.smtp_credentials.secret_uri
+  })
 
   constraints = var.constraints
+
+  registry_credentials = var.registry_credentials
 }
+

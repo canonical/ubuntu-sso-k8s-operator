@@ -13,6 +13,8 @@ resource "juju_application" "application" {
   constraints = var.constraints
   units       = var.units
 
+  registry_credentials = var.registry_credentials
+
   charm {
     name     = "ubuntu-sso"
     base     = var.base
