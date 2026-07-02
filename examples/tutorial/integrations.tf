@@ -25,38 +25,6 @@ resource "juju_offer" "ingress_configurator" {
 }
 
 
-resource "juju_integration" "ingress_lego" {
-  depends_on = [module.ingress, module.lego]
-
-  model_uuid = juju_model.core.uuid
-
-  application {
-    name     = module.ingress.app_name
-    endpoint = "certificates"
-  }
-
-  application {
-    name     = module.lego.app_name
-    endpoint = "certificates"
-  }
-}
-
-resource "juju_integration" "ingress_configurator_traefik" {
-  depends_on = [module.ingress, module.ingress_configurator]
-
-  model_uuid = juju_model.core.uuid
-
-  application {
-    name     = module.ingress_configurator.app_name
-    endpoint = "ingress"
-  }
-
-  application {
-    name     = module.ingress.app_name
-    endpoint = "upstream-ingress"
-  }
-}
-
 # --- Integrations in the sso model ---
 
 # Integrate SSO database requires endpoint with PostgreSQL offer

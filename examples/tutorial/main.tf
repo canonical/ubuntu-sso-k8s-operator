@@ -60,24 +60,6 @@ resource "juju_application" "redis" {
   depends_on = [juju_model.core]
 }
 
-# Deploy Traefik in the dependencies model using the official module
-module "ingress" {
-  depends_on = [juju_model.core]
-
-  source     = "github.com/canonical/traefik-k8s-operator//terraform?ref=rev259"
-  model_uuid = juju_model.core.uuid
-  app_name   = "ingress"
-
-  channel = "latest/edge"
-
-  config = {
-    external_hostname = var.external_hostname
-    routing_mode      = var.routing_mode
-  }
-
-  constraints = var.constraints
-}
-
 # Deploy ingress configurator for the public ingress
 module "ingress_configurator" {
   depends_on = [juju_model.core]
@@ -89,7 +71,7 @@ module "ingress_configurator" {
   channel = var.ingress_configurator.channel
   base    = var.ingress_configurator.base
   units   = var.ingress_configurator.units
-  config  = merge(var.ingress_configurator.config, {"hostname": var.external_hostname})
+  config  = merge(var.ingress_configurator.config, { "hostname" : var.external_hostname })
   trust   = true
 
   constraints = var.constraints
