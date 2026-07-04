@@ -15,6 +15,11 @@ on:
       - "*"
     paths-ignore:
       - "terraform/**"
+      
+permissions:
+  contents: read
+  actions: read
+  packages: read
 
 jobs:
   linting:
@@ -26,3 +31,26 @@ jobs:
     uses: canonical/identity-team/.github/workflows/_charm-tests-unit.yaml@4d788b23e3fe1df0c3f86c2632a02a2754752487 # v1.14.0
     needs:
       - linting
+
+  integration-test:
+    name: Integration Tests (amd64)
+    uses: canonical/operator-workflows/.github/workflows/integration_test.yaml@4e1f0ab968d84de47fe6cf179d8fce7256f7494f
+    needs:
+      - linting
+      - unit-test
+    secrets: inherit
+    with:
+      use-canonical-k8s: true
+      provider: k8s
+      channel: edge
+      microk8s-addons: ''
+      extra-arguments: |
+        --kube-config=~/.kube/config
+      juju-channel: 3.6/stable
+      self-hosted-runner: true
+      self-hosted-runner-label: large
+      self-hosted-runner-arch: amd64
+      self-hosted-runner-image: noble
+      test-tox-env: integration
+      modules: '["test_charm.py"]'
+

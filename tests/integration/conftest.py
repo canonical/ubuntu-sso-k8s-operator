@@ -33,6 +33,18 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="The model to run the tests on.",
     )
     parser.addoption(
+        "--charm-file",
+        action="store",
+        default=None,
+        help="Path to the built charm file.",
+    )
+    parser.addoption(
+        "--kube-config",
+        action="store",
+        default="~/.kube/config",
+        help="Path to the Kubernetes config file.",
+    )
+    parser.addoption(
         "--no-deploy",
         "--no-setup",
         action="store_true",
@@ -58,6 +70,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_sessionstart(session: pytest.Session) -> None:
     missing = [name for name in REQUIRED_ENV_VARS if not os.getenv(name)]
+    if "GH_PASSWORD" in missing and os.getenv("PAT_TOKEN"):
+        missing.remove("GH_PASSWORD")
     if missing:
         raise pytest.UsageError(
             "Missing required environment variables for integration tests: "
@@ -82,11 +96,14 @@ def image_yaml(tmp_path_factory: pytest.TempPathFactory) -> Generator[Path, Any,
     """Generate an image.yaml file in order to authenticate with the private registry."""
     temp_dir = tmp_path_factory.mktemp("image")
     image_file = temp_dir / "image.yaml"
+    password = os.environ.get("GH_PASSWORD") or os.environ.get("PAT_TOKEN")
+    if not password:
+        raise pytest.UsageError("Neither GH_PASSWORD nor PAT_TOKEN environment variable is set.")
     image_file.write_text(
         "\n".join([
             f"registrypath: {OCI_IMAGE}",
             f"username: {os.environ['GH_USERNAME']}",
-            f"password: {os.environ['GH_PASSWORD']}",
+            f"password: {password}",
             "",
         ]),
         encoding="utf-8",
@@ -121,8 +138,8 @@ def juju(request: pytest.FixtureRequest) -> Generator[jubilant.Juju, None, None]
 
 
 @pytest.fixture(scope="session")
-def ubuntu_sso_charm() -> Path:
-    if charm := os.getenv("CHARM_PATH"):
+def ubuntu_sso_charm(request: pytest.FixtureRequest) -> Path:
+    if charm := request.config.getoption("--charm-file") or os.getenv("CHARM_PATH"):
         return Path(charm)
 
     if local_charm := next(Path(".").glob("ubuntu-sso*.charm"), None):
