@@ -9,10 +9,10 @@ output "app_name" {
 output "requires" {
   description = "The Juju integrations that the charm requires"
   value = {
-    database     = "database"
+    database         = "database"
     public-ingress   = "public-ingress"
     internal-ingress = "internal-ingress"
-    cache        = "cache"
-    logging      = "logging"
+    cache            = "cache"
+    logging          = "logging"
   }
 }

@@ -3,7 +3,7 @@
 This example demonstrates how to deploy the `ubuntu-sso` charm alongside its dependencies using Terraform and the Juju provider.
 
 To show cross-model capabilities, the setup splits the deployment into two Juju models:
-- `core`: houses the shared dependencies (PostgreSQL, Redis, and Traefik).
+- `core`: houses the shared dependencies (PostgreSQL and Redis).
 - `sso`: houses the Ubuntu SSO charm.
 
 The SSO application integrates with dependencies in the `core` model via cross-model relations (`juju_offer` and `juju_integration`).

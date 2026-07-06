@@ -31,19 +31,6 @@ variable "redis" {
   default = {}
 }
 
-variable "traefik" {
-  description = "The configurations of the Traefik application."
-  type = object({
-    units   = optional(number, 1)
-    channel = optional(string, "latest/stable")
-    base    = optional(string, "ubuntu@20.04")
-    config  = optional(map(string), {})
-  })
-  default = {
-    channel = "latest/stable"
-  }
-}
-
 variable "constraints" {
   description = "Application constraints"
   type        = string
@@ -56,11 +43,6 @@ variable "external_hostname" {
   default     = "sso.example.com"
 }
 
-variable "routing_mode" {
-  description = "Traefik routing mode"
-  type        = string
-  default     = "path"
-}
 
 variable "lego_config" {
   description = "Configuration options for LEGO certificates operator"

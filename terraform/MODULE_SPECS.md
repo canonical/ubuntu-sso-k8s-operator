@@ -8,14 +8,14 @@ charm using the Juju Terraform provider.
 
 | Name | Version |
 |------|---------|
-| <a name="provider_juju"></a> [juju](#provider\_juju) | ~> 2.0 |
+| <a name="provider_juju"></a> [juju](#provider\_juju) | 2.0.1 |
 ---
 ## Requirements
 
 | Name | Version |
 |------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.5.0 |
-| <a name="requirement_juju"></a> [juju](#requirement\_juju) | ~> 2.0 |
+| <a name="requirement_juju"></a> [juju](#requirement\_juju) | >= 1.0, < 3.0 |
 ---
 ## Inputs
 
@@ -29,6 +29,7 @@ charm using the Juju Terraform provider.
 | <a name="input_base"></a> [base](#input\_base) | The charm base | `string` | `"ubuntu@20.04"` | no |
 | <a name="input_channel"></a> [channel](#input\_channel) | The charm channel | `string` | `"latest/stable"` | no |
 | <a name="input_revision"></a> [revision](#input\_revision) | The charm revision | `number` | `null` | no |
+| <a name="input_registry_credentials"></a> [registry\_credentials](#input\_registry\_credentials) | OCI image registry credentials for OCI images specified in the charm resources | <pre>map(object({<br/>    username = string<br/>    password = string<br/>  }))</pre> | `{}` | no |
 ---
 ## Outputs
 

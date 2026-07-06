@@ -47,3 +47,13 @@ variable "revision" {
   nullable    = true
   default     = null
 }
+
+variable "registry_credentials" {
+  description = "OCI image registry credentials for OCI images specified in the charm resources"
+  type = map(object({
+    username = string
+    password = string
+  }))
+  default   = {}
+  sensitive = true
+}

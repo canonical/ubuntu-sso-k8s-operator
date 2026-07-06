@@ -24,24 +24,11 @@ variable "redis" {
   default = {}
 }
 
-variable "traefik" {
-  description = "The configurations of the Traefik application."
-  type = object({
-    units   = optional(number, 1)
-    channel = optional(string, "latest/stable")
-    base    = optional(string, "ubuntu@20.04")
-    config  = optional(map(string), {})
-  })
-  default = {
-    channel = "latest/stable"
-  }
-}
-
 variable "ingress_configurator" {
   description = "The configurations of the ingress configurator application."
   type = object({
     units   = optional(number, 1)
-    channel = optional(string, "latest/stable")
+    channel = optional(string, "latest/edge")
     base    = optional(string, "ubuntu@24.04")
     config  = optional(map(string), {})
   })
@@ -63,6 +50,11 @@ variable "haproxy_route_public_offer_url" {
   type        = string
 }
 
+variable "logging_offer_url" {
+  description = "Juju offer URL for the Loki logging endpoint."
+  type        = string
+}
+
 variable "constraints" {
   description = "Application constraints"
   type        = string
@@ -72,21 +64,59 @@ variable "constraints" {
 variable "external_hostname" {
   description = "External hostname for the ingress route"
   type        = string
-  default     = "sso.iam.test.canonical.com"
 }
 
 variable "internal_hostname" {
   description = "External hostname for the internal ingress route"
   type        = string
-  default     = "sso-admin.iam.test.canonical.com"
 }
 
-variable "routing_mode" {
-  description = "Traefik routing mode"
+variable "registry_credentials" {
+  description = "OCI image registry credentials for OCI images specified in the charm resources"
+  type = map(object({
+    username = string
+    password = string
+  }))
+  default   = {}
+  sensitive = true
+}
+
+variable "smtp_username" {
+  description = "SMTP auth username"
   type        = string
-  default     = "path"
+  default     = ""
 }
 
+variable "smtp_password" {
+  description = "SMTP auth password"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "smtp_host" {
+  description = "The SMTP server host"
+  type        = string
+  default     = "localhost"
+}
+
+variable "smtp_port" {
+  description = "The SMTP server port"
+  type        = number
+  default     = 25
+}
+
+variable "smtp_tls" {
+  description = "Whether to use TLS for the SMTP connection"
+  type        = bool
+  default     = false
+}
+
+variable "smtp_relay_hostport" {
+  description = "The configuration for the Postfix relay in host:port format"
+  type        = string
+  default     = "localhost:25"
+}
 
 # Juju specifics
 variable "client_id" {
@@ -102,3 +132,4 @@ variable "client_secret" {
 variable "jimm_url" {
   type = string
 }
+
