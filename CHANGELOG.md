@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.0...v1.1.1) (2026-07-06)
+
+
+### Bug Fixes
+
+* fix the workflow permissions for charm publish ([b1e0f2f](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/b1e0f2f2ebfdde15f3e35126363ce6e150a54eab))
+
 ## [1.1.0](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.0.2...v1.1.0) (2026-07-01)
 
 
