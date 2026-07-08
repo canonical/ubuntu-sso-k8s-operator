@@ -191,6 +191,7 @@ class CharmConfig:
         "statsd_hostport",
         "statsd_prefix",
         "raven_sentry_dsn",
+        "log_level",
     }
 
     SECRET_CONFIGS = {
@@ -216,13 +217,15 @@ class CharmConfig:
         return {**configs, **secret_configs}
 
     def to_env_vars(self) -> EnvVars:
-        if not (statsd_hostport := self._config.get("statsd_hostport")):
-            return {}
+        env_vars = {}
+        if statsd_hostport := self._config.get("statsd_hostport"):
+            statsd_prefix = self._config.get("statsd_prefix")
+            env_vars["STATSD_DSN"] = f"udp://{statsd_hostport}/{statsd_prefix}"
 
-        statsd_prefix = self._config.get("statsd_prefix")
-        return {
-            "STATSD_DSN": f"udp://{statsd_hostport}/{statsd_prefix}",
-        }
+        if log_level := self._config.get("log_level"):
+            env_vars["DJANGO_LOG_LEVEL"] = log_level
+
+        return env_vars
 
 
 class KubernetesResources:
