@@ -227,6 +227,12 @@ config:
       type: string
       default: ""
       description: The DSN for Raven/Sentry error reporting.
+    log_level:
+      type: string
+      default: "INFO"
+      description: |
+        The logging level for the application.
+        Allowed values are "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL".
     cpu_limit:
       description: |
         K8s cpu resource limit, e.g. "1" or "500m". Default is unset (no limit). This value is used

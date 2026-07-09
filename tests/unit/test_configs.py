@@ -121,18 +121,51 @@ class TestCharmConfig:
         for key in CharmConfig.SECRET_CONFIGS:
             assert actual[key] == {}
 
-    def test_to_env_vars(self, mocked_secret_resolver: MagicMock) -> None:
-        charm_config = CharmConfig(
-            {
-                "statsd_hostport": "statsd.example.com:8125",
-                "statsd_prefix": "ubuntu-sso",
-            },
-            mocked_secret_resolver,
-        )
-
-        assert charm_config.to_env_vars() == {
-            "STATSD_DSN": "udp://statsd.example.com:8125/ubuntu-sso",
-        }
+    @pytest.mark.parametrize(
+        "config_input, expected_env_vars",
+        [
+            (
+                {
+                    "statsd_hostport": "statsd.example.com:8125",
+                    "statsd_prefix": "ubuntu-sso",
+                },
+                {"STATSD_DSN": "udp://statsd.example.com:8125/ubuntu-sso"},
+            ),
+            (
+                {"log_level": "DEBUG"},
+                {"DJANGO_LOG_LEVEL": "DEBUG"},
+            ),
+            (
+                {
+                    "statsd_hostport": "statsd.example.com:8125",
+                    "statsd_prefix": "ubuntu-sso",
+                    "log_level": "WARNING",
+                },
+                {
+                    "STATSD_DSN": "udp://statsd.example.com:8125/ubuntu-sso",
+                    "DJANGO_LOG_LEVEL": "WARNING",
+                },
+            ),
+            (
+                {},
+                {},
+            ),
+        ],
+        ids=[
+            "only_statsd",
+            "only_log_level",
+            "both_statsd_and_log_level",
+            "no_config_vars",
+        ],
+    )
+    def test_to_env_vars(
+        self,
+        mocked_secret_resolver: MagicMock,
+        config_input: dict[str, str],
+        expected_env_vars: dict[str, str],
+    ) -> None:
+        charm_config = CharmConfig(config_input, mocked_secret_resolver)
+        assert charm_config.to_env_vars() == expected_env_vars
 
 
 class TestDjangoSecretKey:

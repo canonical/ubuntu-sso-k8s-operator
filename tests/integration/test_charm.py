@@ -13,7 +13,7 @@ from tests.integration.util import (
     DB_APP,
     DB_CHARM,
     INTERNAL_TRAEFIK_APP,
-    TRAEFIK_APP,
+    PUBLIC_TRAEFIK_APP,
     TRAEFIK_CHARM,
     UBUNTU_SSO_APP,
     all_active,
@@ -47,7 +47,7 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
 
     juju.deploy(
         charm=TRAEFIK_CHARM,
-        app=TRAEFIK_APP,
+        app=PUBLIC_TRAEFIK_APP,
         channel="latest/stable",
         config={"external_hostname": "sso.canonical.com"},
         trust=True,
@@ -70,7 +70,7 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
 
     juju.integrate(UBUNTU_SSO_APP, f"{DB_APP}:database")
     juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:redis")
-    juju.integrate(f"{UBUNTU_SSO_APP}:public-ingress", f"{TRAEFIK_APP}:ingress")
+    juju.integrate(f"{UBUNTU_SSO_APP}:public-ingress", f"{PUBLIC_TRAEFIK_APP}:ingress")
     juju.integrate(f"{UBUNTU_SSO_APP}:internal-ingress", f"{INTERNAL_TRAEFIK_APP}:ingress")
 
     juju.wait(
@@ -78,14 +78,14 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
             DB_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
-            TRAEFIK_APP,
+            PUBLIC_TRAEFIK_APP,
             INTERNAL_TRAEFIK_APP,
         ),
         error=any_error(
             DB_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
-            TRAEFIK_APP,
+            PUBLIC_TRAEFIK_APP,
             INTERNAL_TRAEFIK_APP,
         ),
         timeout=10 * 60,
@@ -146,18 +146,18 @@ def test_remove_cache_integration(juju: jubilant.Juju) -> None:
         )
 
 
-def test_remove_public_route_integration(juju: jubilant.Juju) -> None:
-    with remove_integration(juju, TRAEFIK_APP, "public-route"):
+def test_remove_public_ingress_integration(juju: jubilant.Juju) -> None:
+    with remove_integration(juju, PUBLIC_TRAEFIK_APP, "public-ingress"):
         juju.wait(
             ready=is_blocked(UBUNTU_SSO_APP),
             timeout=5 * 60,
         )
 
 
-def test_remove_internal_route_integration(juju: jubilant.Juju) -> None:
-    with remove_integration(juju, INTERNAL_TRAEFIK_APP, "internal-route"):
+def test_remove_internal_ingress_integration(juju: jubilant.Juju) -> None:
+    with remove_integration(juju, INTERNAL_TRAEFIK_APP, "internal-ingress"):
         juju.wait(
-            ready=is_blocked(UBUNTU_SSO_APP),
+            ready=is_active(UBUNTU_SSO_APP),
             timeout=5 * 60,
         )
 
