@@ -24,9 +24,9 @@ CACHE_CHARM = "redis-k8s"
 DB_APP = "postgresql"
 DB_CHARM = "postgresql-k8s"
 UBUNTU_SSO_APP = "ubuntu-sso"
-TRAEFIK_CHARM = "traefik-k8s"
-PUBLIC_TRAEFIK_APP = "traefik-public"
-INTERNAL_TRAEFIK_APP = "traefik-admin"
+INGRESS_CONFIGURATOR_CHARM = "ingress-configurator"
+PUBLIC_INGRESS_CONFIGURATOR_APP = "ingress-configurator-public"
+INTERNAL_INGRESS_CONFIGURATOR_APP = "ingress-configurator-internal"
 REQUIRED_ENV_VARS = ("GH_USERNAME", "GH_PASSWORD")
 
 logger = logging.getLogger(__name__)
@@ -120,7 +120,7 @@ def remove_integration(
             raise RuntimeError("Failed to restore integration")
 
         juju.wait(
-            ready=lambda status: jubilant.all_active(status, UBUNTU_SSO_APP, remote_app_name),
+            ready=lambda status: jubilant.all_active(status, UBUNTU_SSO_APP),
             timeout=5 * 60,
         )
 

@@ -12,9 +12,9 @@ from tests.integration.util import (
     CACHE_CHARM,
     DB_APP,
     DB_CHARM,
-    INTERNAL_TRAEFIK_APP,
-    PUBLIC_TRAEFIK_APP,
-    TRAEFIK_CHARM,
+    INGRESS_CONFIGURATOR_CHARM,
+    INTERNAL_INGRESS_CONFIGURATOR_APP,
+    PUBLIC_INGRESS_CONFIGURATOR_APP,
     UBUNTU_SSO_APP,
     all_active,
     and_,
@@ -46,18 +46,16 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     )
 
     juju.deploy(
-        charm=TRAEFIK_CHARM,
-        app=PUBLIC_TRAEFIK_APP,
+        charm=INGRESS_CONFIGURATOR_CHARM,
+        app=PUBLIC_INGRESS_CONFIGURATOR_APP,
         channel="latest/stable",
-        config={"external_hostname": "sso.canonical.com"},
         trust=True,
     )
 
     juju.deploy(
-        charm=TRAEFIK_CHARM,
-        app=INTERNAL_TRAEFIK_APP,
+        charm=INGRESS_CONFIGURATOR_CHARM,
+        app=INTERNAL_INGRESS_CONFIGURATOR_APP,
         channel="latest/stable",
-        config={"external_hostname": "admin.sso.internal"},
         trust=True,
     )
 
@@ -70,23 +68,23 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
 
     juju.integrate(UBUNTU_SSO_APP, f"{DB_APP}:database")
     juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:redis")
-    juju.integrate(f"{UBUNTU_SSO_APP}:public-ingress", f"{PUBLIC_TRAEFIK_APP}:ingress")
-    juju.integrate(f"{UBUNTU_SSO_APP}:internal-ingress", f"{INTERNAL_TRAEFIK_APP}:ingress")
+    juju.integrate(
+        f"{UBUNTU_SSO_APP}:public-ingress", f"{PUBLIC_INGRESS_CONFIGURATOR_APP}:ingress"
+    )
+    juju.integrate(
+        f"{UBUNTU_SSO_APP}:internal-ingress", f"{INTERNAL_INGRESS_CONFIGURATOR_APP}:ingress"
+    )
 
     juju.wait(
         ready=all_active(
             DB_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
-            PUBLIC_TRAEFIK_APP,
-            INTERNAL_TRAEFIK_APP,
         ),
         error=any_error(
             DB_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
-            PUBLIC_TRAEFIK_APP,
-            INTERNAL_TRAEFIK_APP,
         ),
         timeout=10 * 60,
     )
@@ -104,18 +102,6 @@ def test_database_integration(juju: jubilant.Juju) -> None:
 def test_cache_integration(cache_integration_data: dict | None) -> None:
     assert cache_integration_data, "Cache integration data is empty."
     assert cache_integration_data["leader-host"]
-
-
-def test_public_ingress_integration(public_ingress_integration_data: dict | None) -> None:
-    assert public_ingress_integration_data, "Public ingress integration data is empty."
-    assert "ingress" in public_ingress_integration_data
-    assert "sso.canonical.com" in public_ingress_integration_data["ingress"]
-
-
-def test_internal_ingress_integration(internal_ingress_integration_data: dict | None) -> None:
-    assert internal_ingress_integration_data, "Internal ingress integration data is empty."
-    assert "ingress" in internal_ingress_integration_data
-    assert "admin.sso.internal" in internal_ingress_integration_data["ingress"]
 
 
 def test_scale_up(juju: jubilant.Juju) -> None:
@@ -146,16 +132,16 @@ def test_remove_cache_integration(juju: jubilant.Juju) -> None:
         )
 
 
-def test_remove_public_ingress_integration(juju: jubilant.Juju) -> None:
-    with remove_integration(juju, PUBLIC_TRAEFIK_APP, "public-ingress"):
+def test_remove_public_route_integration(juju: jubilant.Juju) -> None:
+    with remove_integration(juju, PUBLIC_INGRESS_CONFIGURATOR_APP, "public-ingress"):
         juju.wait(
             ready=is_blocked(UBUNTU_SSO_APP),
             timeout=5 * 60,
         )
 
 
-def test_remove_internal_ingress_integration(juju: jubilant.Juju) -> None:
-    with remove_integration(juju, INTERNAL_TRAEFIK_APP, "internal-ingress"):
+def test_remove_internal_route_integration(juju: jubilant.Juju) -> None:
+    with remove_integration(juju, INTERNAL_INGRESS_CONFIGURATOR_APP, "internal-ingress"):
         juju.wait(
             ready=is_active(UBUNTU_SSO_APP),
             timeout=5 * 60,
