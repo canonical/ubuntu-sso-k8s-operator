@@ -28,8 +28,8 @@ module "postgresql" {
   source     = "github.com/canonical/postgresql-k8s-operator//terraform?ref=6bb4c2b"
   juju_model = juju_model.core.uuid
   app_name   = "postgresql"
-  channel    = "14/edge"
-  base       = "ubuntu@22.04"
+  channel    = var.postgresql.channel
+  base       = var.postgresql.base
 
   config = {
     plugin_pg_trgm_enable   = true

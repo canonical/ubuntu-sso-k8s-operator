@@ -32,7 +32,7 @@ variable "units" {
 variable "base" {
   description = "The charm base"
   type        = string
-  default     = "ubuntu@20.04"
+  default     = "ubuntu@24.04"
 }
 
 variable "channel" {
