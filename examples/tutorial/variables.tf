@@ -3,7 +3,7 @@ variable "ubuntu_sso" {
   type = object({
     units   = optional(number, 1)
     channel = optional(string, "latest/stable")
-    base    = optional(string, "ubuntu@20.04")
+    base    = optional(string, "ubuntu@24.04")
     config  = optional(map(string), {})
   })
   default = {}
@@ -81,4 +81,3 @@ variable "ingress_configurator" {
   })
   default = {}
 }
-

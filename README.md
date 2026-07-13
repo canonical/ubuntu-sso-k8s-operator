@@ -32,7 +32,7 @@ password: <password-to-access-registry>
 Deploy Ubuntu SSO charm:
 
 ```shell
-juju deploy ./ubuntu-sso_ubuntu@22.04-amd64.charm --resource oci-image=./image.yaml --trust
+juju deploy ./ubuntu-sso_ubuntu@24.04-amd64.charm --resource oci-image=./image.yaml --trust
 ```
 
 Deploy dependency charms:
@@ -101,11 +101,13 @@ Ubuntu SSO charm requires an integration with
 
 ### Public Ingress
 
-Ubuntu SSO charm requires an integration with an ingress provider for public ingress routing.
+Ubuntu SSO charm requires an integration with an ingress provider for public
+ingress routing.
 
 ### Internal Ingress
 
-Ubuntu SSO charm requires an integration with an ingress provider for Django admin site routing.
+Ubuntu SSO charm requires an integration with an ingress provider for Django
+admin site routing.
 
 ## Observability
 

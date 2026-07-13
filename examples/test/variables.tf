@@ -7,7 +7,7 @@ variable "ubuntu_sso" {
   type = object({
     units   = optional(number, 1)
     channel = optional(string, "latest/edge")
-    base    = optional(string, "ubuntu@22.04")
+    base    = optional(string, "ubuntu@24.04")
     config  = optional(map(string), {})
   })
   default = {}
@@ -132,4 +132,3 @@ variable "client_secret" {
 variable "jimm_url" {
   type = string
 }
-
