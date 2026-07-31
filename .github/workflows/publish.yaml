@@ -56,6 +56,7 @@ jobs:
     uses: canonical/identity-team/.github/workflows/_charm-build.yaml@1bf335af1d939c8543e53d376dd49d79126c2cd3 # v1.15.0
     with:
       use-charmcraftcache: false
+      base: "24.04"
 
   scan:
     needs: build
