@@ -66,6 +66,7 @@ from configs import (
     GoogleSAMLKey,
     JujuSecretResolver,
     KubernetesResources,
+    LPDbConfig,
 )
 from constants import (
     CACHE_INTEGRATION_NAME,
@@ -80,6 +81,7 @@ from constants import (
 )
 from exceptions import (
     CommandLineError,
+    KubernetesClientError,
     MigrationError,
     PebbleServiceError,
     UnverifiedAccountFoundError,
@@ -91,6 +93,7 @@ from integrations import (
     PeerData,
     PublicIngressIntegration,
 )
+from k8s import KubernetesResourceManager, SyncResourceGroup, SyncSecretsGroup
 from services import PebbleService, WorkloadService
 from utils import (
     EVENT_DEFER_CONDITIONS,
@@ -126,6 +129,7 @@ class UbuntuSSOCharm(CharmBase):
         self._workload_service = WorkloadService(self.unit)
         self._pebble_service = PebbleService(self.unit)
         self._cli = CommandLine(self._container)
+        self._k8s_manager = KubernetesResourceManager(self.model.name, self.app.name)
 
         # Lifecycle event handlers
         self.framework.observe(self.on.leader_elected, self._on_leader_elected)
@@ -246,6 +250,8 @@ class UbuntuSSOCharm(CharmBase):
         # Actions
         self.framework.observe(self.on.run_migration_action, self._on_run_migration_action)
         self.framework.observe(self.on.get_secret_key_action, self._on_get_secret_key_action)
+        self.framework.observe(self.on.create_sync_action, self._on_create_sync_action)
+        self.framework.observe(self.on.remove_sync_action, self._on_remove_sync_action)
         self.framework.observe(self.on.clean_auth_tokens_action, self._on_clean_auth_tokens_action)
         self.framework.observe(self.on.clean_sessions_action, self._on_clean_sessions_action)
         self.framework.observe(self.on.clean_nonces_action, self._on_clean_nonces_action)
@@ -434,6 +440,17 @@ class UbuntuSSOCharm(CharmBase):
             event.defer()
             return
 
+        if self.unit.is_leader():
+            db_config = DatabaseConfig.load(self.database_requirer)
+            sso_conn_str = db_config.connection_string
+
+            lp_db_config = LPDbConfig.load(self.charm_config)
+            lp_conn_str = lp_db_config.connection_string
+
+            self._k8s_manager.update(
+                SyncSecretsGroup(sso_conn_str, lp_conn_str, sso_ca_cert=db_config.tls_ca)
+            )
+
         try:
             self._pebble_service.plan(self._pebble_layer, *self.config_files)
         except PebbleServiceError:
@@ -512,6 +529,63 @@ class UbuntuSSOCharm(CharmBase):
         secret_key = self.django_secret[DjangoSecretKey.LABEL]
         event.log("Successfully fetched the Django secret key")
         event.set_results({"secret-key": secret_key})
+
+    def _on_create_sync_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            event.fail("Only the leader unit can provision the sync CronJob")
+            return
+
+        if not database_integration_exists(self):
+            event.fail("Missing database integration. Cannot provision sync.")
+            return
+
+        db_config = DatabaseConfig.load(self.database_requirer)
+        if not (sso_conn_str := db_config.connection_string):
+            event.fail("Database integration is not fully ready.")
+            return
+
+        lp_db_config = LPDbConfig.load(self.charm_config)
+        if not (lp_conn_str := lp_db_config.connection_string):
+            event.fail("Missing lp_sync_db_secret config or it does not contain 'lp-conn-str'.")
+            return
+
+        schedule = event.params.get("schedule")
+        mode = event.params.get("mode")
+        image = event.params.get("image")
+        log_level = event.params.get("log-level")
+
+        group = SyncResourceGroup(
+            sso_conn_str=sso_conn_str,
+            lp_conn_str=lp_conn_str,
+            schedule=schedule,
+            image=image,
+            mode=mode,
+            log_level=log_level,
+            sso_ca_cert=db_config.tls_ca,
+        )
+        try:
+            self._k8s_manager.apply(group)
+        except KubernetesClientError as e:
+            logger.error("Failed to provision sync: %s", e)
+            event.fail(f"Failed to provision sync: {e}")
+            return
+
+        event.set_results({"result": "success"})
+
+    def _on_remove_sync_action(self, event: ActionEvent) -> None:
+        if not self.unit.is_leader():
+            event.fail("Only the leader unit can remove the sync CronJob")
+            return
+
+        locators = SyncResourceGroup.build_locators()
+        try:
+            self._k8s_manager.delete(locators)
+        except KubernetesClientError as e:
+            logger.error("Failed to remove sync: %s", e)
+            event.fail(f"Failed to remove sync: {e}")
+            return
+
+        event.set_results({"result": "success"})
 
     def _on_clean_auth_tokens_action(self, event: ActionEvent) -> None:
         if not self.unit.is_leader():

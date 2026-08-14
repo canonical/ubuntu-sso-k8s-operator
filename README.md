@@ -67,6 +67,7 @@ Other secret-backed charm configs include:
 - `crypto_private_key`
 - `smtp_auth`
 - `lp_api_credentials`
+- `lp_sync_db_secret`
 - `google_saml_credentials`
 
 ### Actions
@@ -75,6 +76,8 @@ Ubuntu SSO charm offers the following Juju actions, including:
 
 - `run-migration`
 - `get-secret-key`
+- `create-sync`
+- `remove-sync`
 - `clean-auth-tokens`
 - `clean-sessions`
 - `clean-nonces`

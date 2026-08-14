@@ -140,6 +140,51 @@ class TestDatabaseConfig:
             "db_ca_cert_path": "/etc/postgresql/ca.pem",
         }
 
+    def test_connection_string_empty(self) -> None:
+        assert DatabaseConfig().connection_string == ""
+        assert DatabaseConfig(host="host").connection_string == ""
+        assert DatabaseConfig(username="user").connection_string == ""
+
+    def test_connection_string_with_tls_and_ca(self, database_config: DatabaseConfig) -> None:
+        assert (
+            database_config.connection_string
+            == "postgres://username:password@host:port/database?sslmode=verify-ca&sslrootcert=/etc/postgresql/ca.pem"
+        )
+
+    def test_connection_string_with_tls_no_ca(self) -> None:
+        config = DatabaseConfig(
+            host="host",
+            port="5432",
+            database="db",
+            username="user",
+            password="pwd",
+            tls_enabled=True,
+            tls_ca="",
+        )
+        assert config.connection_string == "postgres://user:pwd@host:5432/db?sslmode=require"
+
+    def test_connection_string_tls_disabled(self) -> None:
+        config = DatabaseConfig(
+            host="host",
+            port="5432",
+            database="db",
+            username="user",
+            password="pwd",
+            tls_enabled=False,
+        )
+        assert config.connection_string == "postgres://user:pwd@host:5432/db?sslmode=disable"
+
+    def test_connection_string_tls_unannounced(self) -> None:
+        config = DatabaseConfig(
+            host="host",
+            port="5432",
+            database="db",
+            username="user",
+            password="pwd",
+            tls_enabled=None,
+        )
+        assert config.connection_string == "postgres://user:pwd@host:5432/db"
+
     def test_load_with_integration(self, mocked_requirer: MagicMock) -> None:
         integration_id = 1
         mocked_requirer.relations = [MagicMock(id=integration_id)]

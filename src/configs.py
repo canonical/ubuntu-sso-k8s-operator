@@ -21,6 +21,7 @@ from typing_extensions import Self
 
 from constants import CACHE_CA_CERT_PATH, CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
 from env_vars import EnvVars
+from k8s import LPDbCredsSecret
 from secret import Secrets
 
 logger = logging.getLogger(__name__)
@@ -321,3 +322,13 @@ class DjangoSecretKey(Secrets):
         return {
             "secret_key": content.get(self.CONTENT_KEY, ""),
         }
+
+
+@dataclass(frozen=True)
+class LPDbConfig:
+    connection_string: str
+
+    @classmethod
+    def load(cls, charm_config: CharmConfig) -> Self:
+        secret = charm_config.to_service_configs().get("lp_sync_db_secret", {})
+        return cls(connection_string=secret.get(LPDbCredsSecret.LP_CONN_STR_KEY, ""))

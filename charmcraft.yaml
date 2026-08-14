@@ -151,6 +151,11 @@ config:
       description: |
           The Juju secret ID (prefixed by "secret:") containing the OAuth1.0a credentials for Launchpad API.
           The secret content MUST contain "consumer-key", "token", and "token-secret" fields.
+    lp_sync_db_secret:
+      type: secret
+      description: |
+          The Juju secret ID (prefixed by "secret:") containing the Launchpad database credentials for sync.
+          The secret content MUST contain an "lp-conn-str" field.
     honeypot_field_name:
       type: string
       default: ""
@@ -264,6 +269,27 @@ actions:
         default: 120
   get-secret-key:
     description: Get the Django key used by the application to encrypt sensitive data.
+  create-sync:
+    description: Provision the Launchpad to Ubuntu SSO database sync CronJob.
+    params:
+      schedule:
+        type: string
+        description: Standard cron schedule expression for the sync job.
+        default: "0 2 * * *"
+      mode:
+        type: string
+        description: The synchronization mode. Valid options are 'merge' or 'replace'.
+        default: "merge"
+      image:
+        type: string
+        description: The container image to use for the sync job.
+        default: "ghcr.io/canonical/launchpad-sso-sync:latest"
+      log-level:
+        type: string
+        description: The logging level for the sync script (INFO, DEBUG, etc).
+        default: "INFO"
+  remove-sync:
+    description: Remove the Launchpad to Ubuntu SSO database sync CronJob and its associated Secrets.
   clean-auth-tokens:
     description: Clean authentication tokens older than the specified number of days.
     params:
