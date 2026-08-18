@@ -108,7 +108,9 @@ class UbuntuSSOCharm(CharmBase):
         super().__init__(*args)
 
         self.peer_data = PeerData(self.model)
-        self.charm_config = CharmConfig(self.config, JujuSecretResolver(self.model))
+        self.charm_config = CharmConfig(
+            self.config, self.meta.config, JujuSecretResolver(self.model)
+        )
         self.django_secret = DjangoSecretKey(self.model)
 
         self._container = self.unit.get_container(WORKLOAD_CONTAINER)

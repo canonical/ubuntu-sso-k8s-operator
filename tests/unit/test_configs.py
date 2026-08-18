@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
-from ops import Model, SecretNotFoundError
+from ops import ConfigMeta, Model, SecretNotFoundError
 
 from configs import CharmConfig, DjangoSecretKey, JujuSecretResolver
 
@@ -91,10 +91,16 @@ class TestCharmConfig:
             "recaptcha": "secret:recaptcha",
             "smtp_auth": "secret:smtp-auth",
         }
+        meta_config = {
+            "dev": ConfigMeta("dev", "boolean", False, ""),
+            "smtp_host": ConfigMeta("smtp_host", "string", "", ""),
+            "recaptcha": ConfigMeta("recaptcha", "secret", None, ""),
+            "smtp_auth": ConfigMeta("smtp_auth", "secret", None, ""),
+        }
         mocked_secret_resolver.resolve.side_effect = lambda secret_id: (
             {"resolved": secret_id} if secret_id else {}
         )
-        charm_config = CharmConfig(config, mocked_secret_resolver)
+        charm_config = CharmConfig(config, meta_config, mocked_secret_resolver)
 
         actual = charm_config.to_service_configs()
 
@@ -102,24 +108,30 @@ class TestCharmConfig:
         assert actual["smtp_host"] == "smtp.example.com"
         assert actual["recaptcha"] == {"resolved": "secret:recaptcha"}
         assert actual["smtp_auth"] == {"resolved": "secret:smtp-auth"}
-        assert set(actual) == CharmConfig.CONFIGS | CharmConfig.SECRET_CONFIGS
+        assert set(actual) == set(meta_config.keys())
         mocked_secret_resolver.resolve.assert_has_calls(
-            [call(config.get(key)) for key in CharmConfig.SECRET_CONFIGS],
+            [call("secret:recaptcha"), call("secret:smtp-auth")],
             any_order=True,
         )
-        assert mocked_secret_resolver.resolve.call_count == len(CharmConfig.SECRET_CONFIGS)
+        assert mocked_secret_resolver.resolve.call_count == 2
 
     def test_to_service_configs_with_empty_values(self, mocked_secret_resolver: MagicMock) -> None:
         config: Mapping[str, str] = {}
+        meta_config = {
+            "dev": ConfigMeta("dev", "boolean", False, ""),
+            "smtp_host": ConfigMeta("smtp_host", "string", "", ""),
+            "recaptcha": ConfigMeta("recaptcha", "secret", None, ""),
+            "smtp_auth": ConfigMeta("smtp_auth", "secret", None, ""),
+        }
         mocked_secret_resolver.resolve.return_value = {}
-        charm_config = CharmConfig(config, mocked_secret_resolver)
+        charm_config = CharmConfig(config, meta_config, mocked_secret_resolver)
 
         actual = charm_config.to_service_configs()
 
-        for key in CharmConfig.CONFIGS:
-            assert actual[key] == ""
-        for key in CharmConfig.SECRET_CONFIGS:
-            assert actual[key] == {}
+        assert actual["dev"] is False
+        assert actual["smtp_host"] == ""
+        assert actual["recaptcha"] == {}
+        assert actual["smtp_auth"] == {}
 
     @pytest.mark.parametrize(
         "config_input, expected_env_vars",
@@ -164,7 +176,7 @@ class TestCharmConfig:
         config_input: dict[str, str],
         expected_env_vars: dict[str, str],
     ) -> None:
-        charm_config = CharmConfig(config_input, mocked_secret_resolver)
+        charm_config = CharmConfig(config_input, {}, mocked_secret_resolver)
         assert charm_config.to_env_vars() == expected_env_vars
 
 

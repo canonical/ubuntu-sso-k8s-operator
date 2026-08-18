@@ -13,7 +13,7 @@ from charms.observability_libs.v0.kubernetes_compute_resources_patch import (
 )
 from jinja2 import Template
 from lightkube.models.core_v1 import ResourceRequirements
-from ops import ConfigData, Container, Model, SecretNotFoundError
+from ops import ConfigData, ConfigMeta, Container, Model, SecretNotFoundError
 from ops.pebble import PathError
 from typing_extensions import Self
 
@@ -157,64 +157,36 @@ class JujuSecretResolver:
 
 
 class CharmConfig:
-    """A class representing the data source of charm configurations."""
+    """A class representing the data source of charm configurations.
 
-    CONFIGS = {
-        "dev",
-        "http_captcha_proxy",
-        "https_captcha_proxy",
-        "combine",
-        "smtp_relay_hostport",
-        "smtp_host",
-        "smtp_port",
-        "smtp_tls",
-        "email_whitelist_regexp_list",
-        "noreply_from_address",
-        "embedded_trust_root",
-        "google_analytics_id",
-        "google_tag_manager_id",
-        "gpg_service_endpoint",
-        "gpg_service_timeout",
-        "lp_api_url",
-        "honeypot_field_name",
-        "openid_launchpad_staff_teams",
-        "openid_launchpad_teams_mapping",
-        "openid_token_limit",
-        "openid_token_ttl",
-        "saml_remotes",
-        "twofactor_failure_notification_emails",
-        "twofactor_failure_notification_teams",
-        "twofactor_mandatory_teams",
-        "twofactor_service_identifier",
-        "throttle_whitelist_email_regexp_list",
-        "admin_audit_emails_recipients",
-        "statsd_hostport",
-        "statsd_prefix",
-        "raven_sentry_dsn",
-        "log_level",
-    }
+    Iterates over the configuration schema declared in charmcraft.yaml
+    and resolves secret-typed configs via the provided SecretResolver.
+    """
 
-    SECRET_CONFIGS = {
-        "recaptcha",
-        "crypto_private_key",
-        "smtp_auth",
-        "lp_api_credentials",
-        "google_saml_credentials",
-    }
-
-    def __init__(self, config: ConfigData, secret_resolver: SecretResolver) -> None:
+    def __init__(
+        self,
+        config: ConfigData,
+        meta_config: dict[str, ConfigMeta],
+        secret_resolver: SecretResolver,
+    ) -> None:
         self._config = config
+        self._meta_config = meta_config
         self._secret_resolver = secret_resolver
 
     def to_service_configs(self) -> ServiceConfigs:
-        configs = {key: self._config.get(key, "") for key in self.CONFIGS}
+        """Build a flat mapping of all charm config keys to their values.
 
-        secret_configs = {
-            key: self._secret_resolver.resolve(self._config.get(key))
-            for key in self.SECRET_CONFIGS
-        }
+        Secret-typed configs are resolved through the SecretResolver;
+        all other configs are returned with their current or default values.
+        """
+        configs: ServiceConfigs = {}
+        for key, meta in self._meta_config.items():
+            if meta.type == "secret":
+                configs[key] = self._secret_resolver.resolve(self._config.get(key))
+            else:
+                configs[key] = self._config.get(key, meta.default)
 
-        return {**configs, **secret_configs}
+        return configs
 
     def to_env_vars(self) -> EnvVars:
         env_vars = {}
