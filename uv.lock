@@ -1062,6 +1062,19 @@ wheels = [
 ]
 
 [[package]]
+name = "pytest-jubilant"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jubilant" },
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/71/e4/5864f77afc116ba987407b50064b7016eee20c66948c636fade78c8f2849/pytest_jubilant-2.2.0.tar.gz", hash = "sha256:df61f0fedf77762e825290941d7de68d6d2bfc5a838fcdb30d96cc8a9ebbacdd", size = 18363, upload-time = "2026-07-30T03:45:55.379Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/93/7c/8985ebc1e2f94daa5e2bb29d14f81b49ef18a418a87a87faa3406163e590/pytest_jubilant-2.2.0-py3-none-any.whl", hash = "sha256:5798624c16e8c4692f5647ded95f18bf212abcdede683cd93d3c49dd72e15b75", size = 14655, upload-time = "2026-07-30T03:45:54.212Z" },
+]
+
+[[package]]
 name = "pytest-mock"
 version = "3.15.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1310,6 +1323,7 @@ fmt = [
 integration = [
     { name = "jubilant" },
     { name = "pytest" },
+    { name = "pytest-jubilant" },
     { name = "requests" },
     { name = "tenacity" },
 ]
@@ -1357,6 +1371,7 @@ fmt = [
 integration = [
     { name = "jubilant" },
     { name = "pytest" },
+    { name = "pytest-jubilant", specifier = ">=2,<3" },
     { name = "requests" },
     { name = "tenacity" },
 ]

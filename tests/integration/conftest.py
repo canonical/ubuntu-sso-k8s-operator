@@ -1,12 +1,12 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+"""Pytest fixtures for integration tests."""
+
 import functools
 import logging
 import os
-import secrets
 import subprocess
-from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable, Generator
 
@@ -19,41 +19,9 @@ from tests.integration.util import (
     REQUIRED_ENV_VARS,
     UBUNTU_SSO_APP,
     get_app_integration_data,
-    juju_model_factory,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption(
-        "--model",
-        action="store",
-        default=None,
-        help="The model to run the tests on.",
-    )
-    parser.addoption(
-        "--no-deploy",
-        "--no-setup",
-        action="store_true",
-        default=False,
-        help='Skip tests marked with "setup".',
-    )
-    parser.addoption(
-        "--keep-models",
-        "--no-teardown",
-        action="store_true",
-        default=False,
-        help='Skip tests marked with "teardown".',
-    )
-
-
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "setup: tests that setup some parts of the environment.")
-    config.addinivalue_line(
-        "markers", "teardown: tests that tear down some parts of the environment."
-    )
-    config.addinivalue_line("markers", "upgrade:  charm upgrade related test cases.")
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
@@ -64,17 +32,6 @@ def pytest_sessionstart(session: pytest.Session) -> None:
             + ", ".join(missing)
             + ". Please set them before running tests."
         )
-
-
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    skip_setup = pytest.mark.skip(reason="--no-setup provided.")
-    skip_teardown = pytest.mark.skip(reason="--no-teardown provided.")
-
-    for item in items:
-        if config.getoption("--no-setup") and "setup" in item.keywords:
-            item.add_marker(skip_setup)
-        if config.getoption("--no-teardown") and "teardown" in item.keywords:
-            item.add_marker(skip_teardown)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -97,27 +54,6 @@ def image_yaml(tmp_path_factory: pytest.TempPathFactory) -> Generator[Path, Any,
 
     if image_file.exists():
         image_file.unlink()
-
-
-@pytest.fixture(scope="session")
-def juju(request: pytest.FixtureRequest) -> Generator[jubilant.Juju, None, None]:
-    if not (model_name := request.config.getoption("--model")):
-        model_name = f"test-ubuntu-sso-{secrets.token_hex(4)}"
-
-    juju_ = juju_model_factory(model_name)
-    juju_.wait_timeout = 10 * 60
-
-    yield juju_
-
-    if request.session.testsfailed:
-        log = juju_.debug_log(limit=1000)
-        print(log, end="")
-
-    no_teardown = bool(request.config.getoption("--no-teardown"))
-    keep_model = no_teardown or request.session.testsfailed > 0
-    if not keep_model:
-        with suppress(jubilant.CLIError):
-            juju_.destroy_model(model_name, destroy_storage=True, force=True, timeout=10 * 60)
 
 
 @pytest.fixture(scope="session")

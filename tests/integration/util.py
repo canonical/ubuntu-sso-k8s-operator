@@ -34,19 +34,6 @@ logger = logging.getLogger(__name__)
 StatusPredicate = Callable[[jubilant.Status], bool]
 
 
-def juju_model_factory(model_name: str) -> jubilant.Juju:
-    juju = jubilant.Juju()
-    try:
-        juju.add_model(model_name, config={"logging-config": "<root>=INFO"})
-    except jubilant.CLIError as e:
-        if "already exists" not in e.stderr:
-            raise
-
-        juju.model = model_name
-
-    return juju
-
-
 def get_unit_data(juju: jubilant.Juju, unit_name: str) -> dict:
     stdout = juju.cli("show-unit", unit_name)
     cmd_output = yaml.safe_load(stdout)

@@ -29,7 +29,7 @@ from tests.integration.util import (
 logger = logging.getLogger(__name__)
 
 
-@pytest.mark.setup
+@pytest.mark.juju_setup
 def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yaml: Path) -> None:
     juju.deploy(
         charm=DB_CHARM,
@@ -158,3 +158,8 @@ def test_scale_down(juju: jubilant.Juju) -> None:
         ),
         timeout=5 * 60,
     )
+
+
+@pytest.mark.juju_teardown
+def test_remove_application(juju: jubilant.Juju) -> None:
+    juju.remove_application(UBUNTU_SSO_APP)
