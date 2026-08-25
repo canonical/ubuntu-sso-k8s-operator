@@ -1,4 +1,4 @@
-name: OpenCode OpenSpec Drift Detection
+name: OpenSpec Drift Detection
 
 on:
   issue_comment:
