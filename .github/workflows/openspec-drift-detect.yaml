@@ -1,18 +1,36 @@
 name: OpenSpec Drift Detection
 
 on:
+  pull_request:
+    types: [opened, ready_for_review]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - ".github/**"
+      - "tests/**"
   issue_comment:
     types: [created]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   detect_drift:
     if: |
-      github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/detect-drift') &&
       (
-        github.event.comment.author_association == 'MEMBER' ||
-        github.event.comment.author_association == 'OWNER' ||
-        github.event.comment.author_association == 'COLLABORATOR'
+        github.event_name == 'pull_request' &&
+        !github.event.pull_request.draft
+      ) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '/detect-drift') &&
+        (
+          github.event.comment.author_association == 'MEMBER' ||
+          github.event.comment.author_association == 'OWNER' ||
+          github.event.comment.author_association == 'COLLABORATOR'
+        )
       )
 
     runs-on: ubuntu-latest
@@ -23,13 +41,13 @@ jobs:
       issues: write
 
     steps:
-      - name: Parse Model from Comment
+      - name: Parse Model from Trigger
         id: parse
         env:
-          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_BODY: ${{ github.event.comment.body || '' }}
         run: |
           COMMENT="${{ github.event.comment.body }}"
-          if [[ "$COMMENT" =~ model=([^ ]+) ]]; then
+          if [[ -n "$COMMENT" && "$COMMENT" =~ model=([^ ]+) ]]; then
               echo "MODEL=${BASH_REMATCH[1]}" >> $GITHUB_ENV
           else
               echo "MODEL=openrouter/deepseek/deepseek-v4-flash" >> $GITHUB_ENV
@@ -40,6 +58,21 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+
+      - name: Clean up previous drift reports
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          TAG="OPENSPEC_DRIFT_REPORT"
+          COMMENT_IDS=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.body | contains(\"${TAG}\")) | .id" || true)
+
+          for ID in $COMMENT_IDS; do
+            echo "Removing previous drift report comment ID: $ID"
+            gh api --method DELETE "repos/${REPO}/issues/comments/${ID}" || true
+          done
 
       - name: Run OpenCode Drift Detection
         uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # latest
@@ -69,6 +102,8 @@ jobs:
                - ⚠️ **WARNING: Outdated Spec / Deprecated Logic**: Code removes, renames, or deprecates functionality still documented as active in `openspec/specs/`.
                - ✅ **OK: Conforming Change / No Drift**: Code changes are internal refactors, bugfixes conforming to existing specs, or test additions.
             4. **Format Output**:
+               - Always start the response with the comment anchor: `<!-- OPENSPEC_DRIFT_REPORT -->`
+               - Add the title `## 🔍 OpenSpec Drift Report`
                - Provide a **Summary Scorecard** table listing evaluated capabilities and their status.
                - Provide **Detailed Findings** referencing specific files, line numbers, and requirement names.
                - Provide a copy-pasteable **Proposed OpenSpec Delta Spec** (using `## ADDED Requirements`, `## MODIFIED Requirements`, etc.) to reconcile any detected drift.
