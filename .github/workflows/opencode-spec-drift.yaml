@@ -1,0 +1,74 @@
+name: OpenCode OpenSpec Drift Detection
+
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  detect_drift:
+    if: |
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/detect-drift') &&
+      (
+        github.event.comment.author_association == 'MEMBER' ||
+        github.event.comment.author_association == 'OWNER' ||
+        github.event.comment.author_association == 'COLLABORATOR'
+      )
+
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Parse Model from Comment
+        id: parse
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          COMMENT="${{ github.event.comment.body }}"
+          if [[ "$COMMENT" =~ model=([^ ]+) ]]; then
+              echo "MODEL=${BASH_REMATCH[1]}" >> $GITHUB_ENV
+          else
+              echo "MODEL=openrouter/deepseek/deepseek-v4-flash" >> $GITHUB_ENV
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Run OpenCode Drift Detection
+        uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # latest
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_CI_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          use_github_token: true
+          model: ${{ env.MODEL }}
+          prompt: |
+            You are an expert software architect and OpenSpec specification auditor reviewing a pull request.
+
+            Your goal is to detect **spec drift** — situations where code changes in this pull request alter,
+            contradict, expand upon, or deprecate behaviors documented in `openspec/specs/` without updating
+            the specifications.
+
+            Refer to the skill instructions at `.agents/skills/openspec-detect-drift/SKILL.md`.
+
+            ## Audit Instructions
+
+            1. **Inspect PR Diff**: Examine all changed source code, modules, interfaces, and configurations.
+               Ignore build/cache files, dependency locks, and vendored third-party code.
+            2. **Review OpenSpec Specifications**: Read the relevant specification documents under `openspec/specs/**/spec.md`.
+            3. **Evaluate Alignment**:
+               - 🚨 **CRITICAL: Spec Invalidation / Contradiction**: Code changes directly violate an existing `SHALL` requirement or scenario expectation.
+               - ⚠️ **WARNING: Undocumented Behavior / Missing Spec**: Code introduces new configuration options, public APIs, routes, or behaviors not documented in any spec.
+               - ⚠️ **WARNING: Outdated Spec / Deprecated Logic**: Code removes, renames, or deprecates functionality still documented as active in `openspec/specs/`.
+               - ✅ **OK: Conforming Change / No Drift**: Code changes are internal refactors, bugfixes conforming to existing specs, or test additions.
+            4. **Format Output**:
+               - Provide a **Summary Scorecard** table listing evaluated capabilities and their status.
+               - Provide **Detailed Findings** referencing specific files, line numbers, and requirement names.
+               - Provide a copy-pasteable **Proposed OpenSpec Delta Spec** (using `## ADDED Requirements`, `## MODIFIED Requirements`, etc.) to reconcile any detected drift.
