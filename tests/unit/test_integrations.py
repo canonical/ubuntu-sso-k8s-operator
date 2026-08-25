@@ -276,7 +276,7 @@ class TestInternalIngressIntegration:
         internal_ingress_integration: InternalIngressIntegration,
     ) -> None:
         assert internal_ingress_integration.to_service_configs() == {
-            "admin_hostnames": [],
+            "hostnames": [],
         }
 
     def test_to_service_configs_when_ready(
@@ -288,7 +288,15 @@ class TestInternalIngressIntegration:
         mocked_requirer.url = "https://internal.example.com"
 
         assert internal_ingress_integration.to_service_configs() == {
-            "admin_hostnames": ["internal.example.com"],
+            "hostnames": ["internal.example.com"],
+        }
+
+    def test_to_env_vars(
+        self,
+        internal_ingress_integration: InternalIngressIntegration,
+    ) -> None:
+        assert internal_ingress_integration.to_env_vars() == {
+            "SSO_ROOT_URL": "https://admin.test-model.canonical.com",
         }
 
 

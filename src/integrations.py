@@ -156,7 +156,12 @@ class InternalIngressIntegration:
                 admin_hostnames.append(hostname)
 
         return {
-            "admin_hostnames": admin_hostnames,
+            "hostnames": admin_hostnames,
+        }
+
+    def to_env_vars(self) -> EnvVars:
+        return {
+            "SSO_ROOT_URL": f"https://admin.{self._charm.model.name}.canonical.com",
         }
 
 
