@@ -72,6 +72,9 @@ Follow these steps in sequence:
 
 ## Gotchas
 
+- **CRITICAL**: The generated report MUST always start with the exact anchor tag
+  `<!-- OPENSPEC_DRIFT_REPORT -->` on the very first line before any markdown
+  headings.
 - Ignore changes in test files, documentation, and dependencies when checking
   for contract changes, unless tests reveal a specification divergence.
 - When evaluating deletions or renames, confirm whether the old functionality
@@ -84,7 +87,8 @@ Follow these steps in sequence:
 Use the following format for the evaluation report:
 
 ````markdown
-## OpenSpec Drift Report
+<!-- OPENSPEC_DRIFT_REPORT -->
+## 🔍 OpenSpec Drift Report
 
 ### Summary Scorecard
 
@@ -118,8 +122,10 @@ Use the following format for the evaluation report:
 
 The drift evaluation is complete when:
 
-1. All modified source files have been cross-checked against `openspec/specs/`.
-2. Every identified drift item includes a classification, `file:line`
+1. The report begins with the exact anchor tag `<!-- OPENSPEC_DRIFT_REPORT -->`
+   on line 1.
+2. All modified source files have been cross-checked against `openspec/specs/`.
+3. Every identified drift item includes a classification, `file:line`
    reference, and explanation.
-3. A copy-pasteable OpenSpec remediation delta snippet is provided for any
+4. A copy-pasteable OpenSpec remediation delta snippet is provided for any
    unaligned changes.
