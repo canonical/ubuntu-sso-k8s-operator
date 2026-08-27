@@ -2,7 +2,7 @@ name: OpenSpec Drift Detection
 
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    types: [opened, reopened, ready_for_review]
     paths-ignore:
       - "docs/**"
       - "*.md"
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   detect_drift:
+    name: Detect OpenSpec Drift
     if: |
       (
         github.event_name == 'pull_request' &&
@@ -46,8 +47,7 @@ jobs:
         env:
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
         run: |
-          COMMENT="${{ github.event.comment.body }}"
-          if [[ -n "$COMMENT" && "$COMMENT" =~ model=([^ ]+) ]]; then
+          if [[ -n "$COMMENT_BODY" && "$COMMENT_BODY" =~ model=([^ ]+) ]]; then
               echo "MODEL=${BASH_REMATCH[1]}" >> $GITHUB_ENV
           else
               echo "MODEL=openrouter/deepseek/deepseek-v4-flash" >> $GITHUB_ENV
@@ -59,20 +59,12 @@ jobs:
           persist-credentials: true
           fetch-depth: 0
 
-      - name: Clean up previous drift reports
+      - name: Checkout PR Branch for ChatOps
+        if: github.event_name == 'issue_comment'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
-          TAG="OPENSPEC_DRIFT_REPORT"
-          COMMENT_IDS=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-            --jq ".[] | select(.body | contains(\"${TAG}\")) | .id" || true)
-
-          for ID in $COMMENT_IDS; do
-            echo "Removing previous drift report comment ID: $ID"
-            gh api --method DELETE "repos/${REPO}/issues/comments/${ID}" || true
-          done
+          gh pr checkout ${{ github.event.issue.number }}
 
       - name: Run OpenCode Drift Detection
         uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # latest
@@ -83,27 +75,27 @@ jobs:
           use_github_token: true
           model: ${{ env.MODEL }}
           prompt: |
-            You are an expert software architect and OpenSpec specification auditor reviewing a pull request.
+            Audit this pull request for specification drift against `openspec/specs/`.
+            Execute and follow all instructions, heuristics, and formatting rules defined in `.agents/skills/openspec-detect-drift/SKILL.md`.
+            CRITICAL: Your response MUST begin with the exact anchor tag `<!-- OPENSPEC_DRIFT_REPORT -->` on the first line.
 
-            Your goal is to detect **spec drift** — situations where code changes in this pull request alter,
-            contradict, expand upon, or deprecate behaviors documented in `openspec/specs/` without updating
-            the specifications.
+      - name: Clean up previous drift reports
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          TAG_FILTER='(.body | (contains("OPENSPEC_DRIFT_REPORT") or contains("OpenSpec Drift Report")))'
+          COMMENT_IDS=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(${TAG_FILTER}) | .id" || true)
 
-            Refer to the skill instructions at `.agents/skills/openspec-detect-drift/SKILL.md`.
+          # Delete all older reports, keeping the latest one just posted
+          OLD_IDS=$(echo "$COMMENT_IDS" | sed '$d')
 
-            ## Audit Instructions
-
-            1. **Inspect PR Diff**: Examine all changed source code, modules, interfaces, and configurations.
-               Ignore build/cache files, dependency locks, and vendored third-party code.
-            2. **Review OpenSpec Specifications**: Read the relevant specification documents under `openspec/specs/**/spec.md`.
-            3. **Evaluate Alignment**:
-               - 🚨 **CRITICAL: Spec Invalidation / Contradiction**: Code changes directly violate an existing `SHALL` requirement or scenario expectation.
-               - ⚠️ **WARNING: Undocumented Behavior / Missing Spec**: Code introduces new configuration options, public APIs, routes, or behaviors not documented in any spec.
-               - ⚠️ **WARNING: Outdated Spec / Deprecated Logic**: Code removes, renames, or deprecates functionality still documented as active in `openspec/specs/`.
-               - ✅ **OK: Conforming Change / No Drift**: Code changes are internal refactors, bugfixes conforming to existing specs, or test additions.
-            4. **Format Output**:
-               - Always start the response with the comment anchor: `<!-- OPENSPEC_DRIFT_REPORT -->`
-               - Add the title `## 🔍 OpenSpec Drift Report`
-               - Provide a **Summary Scorecard** table listing evaluated capabilities and their status.
-               - Provide **Detailed Findings** referencing specific files, line numbers, and requirement names.
-               - Provide a copy-pasteable **Proposed OpenSpec Delta Spec** (using `## ADDED Requirements`, `## MODIFIED Requirements`, etc.) to reconcile any detected drift.
+          for ID in $OLD_IDS; do
+            if [ -n "$ID" ]; then
+              echo "Removing previous drift report comment ID: $ID"
+              gh api --method DELETE "repos/${REPO}/issues/comments/${ID}" || true
+            fi
+          done
