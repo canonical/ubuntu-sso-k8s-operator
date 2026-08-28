@@ -51,6 +51,7 @@ from configs import (
     CharmConfig,
     ConfigFile,
     ContainerFile,
+    DatabaseCACert,
     DjangoSecretKey,
     GoogleSAMLCert,
     GoogleSAMLKey,
@@ -66,6 +67,7 @@ from constants import (
     PEER_INTEGRATION_NAME,
     PUBLIC_INGRESS_INTEGRATION_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
+    VALID_DB_SSLMODES,
     WORKLOAD_CONTAINER,
 )
 from exceptions import (
@@ -89,6 +91,7 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
+    db_sslmode_is_valid,
     migration_is_ready,
     peer_integration_exists,
     public_ingress_integration_exists,
@@ -248,6 +251,7 @@ class UbuntuSSOCharm(CharmBase):
                 self.internal_ingress_integration,
                 self.cache_integration,
             ),
+            DatabaseCACert.from_sources(database_config),
             GoogleSAMLCert.from_sources(self.charm_config),
             GoogleSAMLKey.from_sources(self.charm_config),
         ]
@@ -333,7 +337,7 @@ class UbuntuSSOCharm(CharmBase):
     def _on_redis_relation_updated(self, event: RedisRelationUpdatedEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_collect_status(self, event: CollectStatusEvent) -> None:
+    def _on_collect_status(self, event: CollectStatusEvent) -> None:  # noqa: C901
         if not (can_connect := container_connectivity(self)):
             event.add_status(WaitingStatus("Container is not connected yet"))
 
@@ -359,6 +363,15 @@ class UbuntuSSOCharm(CharmBase):
                 event.add_status(WaitingStatus("Waiting for database migration"))
             else:
                 event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
+
+        if not db_sslmode_is_valid(self):
+            db_sslmode = self.config.get("db_sslmode")
+            event.add_status(
+                BlockedStatus(
+                    f"Invalid 'db_sslmode' config: {db_sslmode!r}. "
+                    f"Must be one of {', '.join(sorted(VALID_DB_SSLMODES))}."
+                )
+            )
 
         if can_connect and self._workload_service.is_down:
             event.add_status(
