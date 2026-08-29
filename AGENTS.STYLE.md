@@ -69,14 +69,14 @@ or return values.
 
 ```python
 # GOOD
-def process_user_data(user_id: int, tags: list[str]) -> dict[str, str] | None:
-    ...
+def process_user_data(user_id: int, tags: list[str]) -> dict[str, str] | None: ...
+
 
 # BAD
 from typing import List, Dict, Union, Optional
 
-def process_user_data(user_id: int, tags: List[str]) -> Optional[Dict[str, str]]:
-    ...
+
+def process_user_data(user_id: int, tags: List[str]) -> Optional[Dict[str, str]]: ...
 ```
 
 ---
@@ -185,6 +185,7 @@ When building classes that primarily serve to store data or state, use Python's
 ```python
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True, slots=True)
 class UserProfile:
     user_id: int
@@ -249,16 +250,15 @@ class OAuthIntegration:
     def update_oauth_client_config(self, saml_provider_url: str) -> None:
         self._requirer.update_client_config(...)
 
-    def to_env_vars(self) -> EnvVars:
-        ...
+    def to_env_vars(self) -> EnvVars: ...
 ```
 
 ### 🧭 Decision rule
 
-| Integration characteristic                                | Pattern                                                    | Example                                      |
-|-----------------------------------------------------------|------------------------------------------------------------|----------------------------------------------|
-| Read-only data extraction, no writes to databag           | `@classmethod load()` factory returning a frozen dataclass | `DatabaseConfig`, `TransferredCertificates`  |
-| Writes to the relation databag or triggers remote updates | Long-lived instance stored on the charm                    | `PublicRouteIntegration`, `OAuthIntegration` |
+| Integration characteristic                                | Pattern                                                    | Example                                           |
+|-----------------------------------------------------------|------------------------------------------------------------|---------------------------------------------------|
+| Read-only data extraction, no writes to databag           | `@classmethod load()` factory returning a frozen dataclass | `DatabaseConfig`, `TransferredCertificates`       |
+| Writes to the relation databag or triggers remote updates | Long-lived instance stored on the charm                    | `PublicIngressIntegration`, `OAuthIntegration`    |
 
 ---
 

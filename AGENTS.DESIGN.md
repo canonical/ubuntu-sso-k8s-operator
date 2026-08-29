@@ -143,6 +143,7 @@ classDiagram
     ConfigFile ..|> ContainerFile
     GoogleSAMLCert ..|> ContainerFile
     GoogleSAMLKey ..|> ContainerFile
+    DatabaseCACert ..|> ContainerFile
 
     PebbleService --> EnvVarConvertible
     PebbleService --> ContainerFile
