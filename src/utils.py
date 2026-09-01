@@ -13,6 +13,7 @@ from constants import (
     INTERNAL_INGRESS_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_INGRESS_INTEGRATION_NAME,
+    VALID_DB_SSLMODES,
     WORKLOAD_CONTAINER,
 )
 
@@ -69,12 +70,18 @@ def migration_is_ready(charm: "UbuntuSSOCharm") -> bool:
     return not charm.migration_needed
 
 
+def db_sslmode_is_valid(charm: "UbuntuSSOCharm") -> bool:
+    db_sslmode = charm.config.get("db_sslmode")
+    return not db_sslmode or db_sslmode in VALID_DB_SSLMODES
+
+
 NOOP_CONDITIONS: tuple[Condition, ...] = (
     peer_integration_exists,
     database_integration_exists,
     database_resource_is_created,
     secrets_is_ready,
     public_ingress_integration_exists,
+    db_sslmode_is_valid,
 )
 
 # Condition failure causes early return with corresponding event deferred

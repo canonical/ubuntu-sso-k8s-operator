@@ -14,7 +14,7 @@ from ops import Model
 from typing_extensions import Self
 
 from configs import ServiceConfigs
-from constants import PEER_INTEGRATION_NAME, UBUNTU_SSO_SERVER_HTTP_PORT
+from constants import DATABASE_CA_CERT_PATH, PEER_INTEGRATION_NAME, UBUNTU_SSO_SERVER_HTTP_PORT
 from env_vars import EnvVars
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,8 @@ class DatabaseConfig:
     username: str = ""
     password: str = ""
     migration_version: str = ""
+    tls_enabled: bool | None = None
+    tls_ca: str = ""
 
     def to_service_configs(self) -> ServiceConfigs:
         return {
@@ -76,6 +78,9 @@ class DatabaseConfig:
             "db_name": self.database,
             "db_username": self.username,
             "db_password": self.password,
+            "db_tls_enabled": self.tls_enabled,
+            "db_tls_ca": self.tls_ca,
+            "db_ca_cert_path": str(DATABASE_CA_CERT_PATH),
         }
 
     @classmethod
@@ -90,6 +95,16 @@ class DatabaseConfig:
         host, _, port = endpoint.partition(":")
         read_only_endpoint, *_ = integration_data.get("read-only-endpoints", "").partition(",")
         read_only_host, _, read_only_port = read_only_endpoint.partition(":")
+        tls_ca = integration_data.get("tls-ca", "")
+        tls_raw = integration_data.get("tls", "").lower()
+        match tls_raw:
+            case "true" | "enabled" | "1":
+                tls_enabled: bool | None = True
+            case "false" | "disabled" | "0":
+                tls_enabled = False
+            case _:
+                tls_enabled = True if tls_ca else None
+
         return cls(
             host=host,
             port=port,
@@ -99,6 +114,8 @@ class DatabaseConfig:
             username=integration_data.get("username", ""),
             password=integration_data.get("password", ""),
             migration_version=f"migration_version_{integration_id}",
+            tls_enabled=tls_enabled,
+            tls_ca=tls_ca,
         )
 
 

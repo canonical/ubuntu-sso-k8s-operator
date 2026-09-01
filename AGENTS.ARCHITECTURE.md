@@ -92,7 +92,7 @@ flowchart TD
 
     subgraph Sinks["③ Deliver — Sinks"]
         K1["Environment Variables\n(Pebble layer)"]
-        K2["Container Files\n(settings.py · SAML cert · key)"]
+        K2["Container Files\n(settings.py · SAML cert · key · DB CA cert)"]
         K3["Outbound Integration Data\n(Ingress databags)"]
     end
 

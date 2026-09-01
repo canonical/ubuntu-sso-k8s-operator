@@ -74,6 +74,24 @@ DATABASES['replica']['NAME'] = "{{ db_name }}"
 DATABASES['replica']['USER'] = "{{ db_username }}"
 DATABASES['replica']['PASSWORD'] = "{{ db_password }}"
 
+{%- if db_sslmode %}
+  {%- set effective_sslmode = db_sslmode %}
+{%- elif db_tls_enabled and db_tls_ca %}
+  {%- set effective_sslmode = 'verify-ca' %}
+{%- elif db_tls_enabled %}
+  {%- set effective_sslmode = 'require' %}
+{%- elif db_tls_enabled is false %}
+  {%- set effective_sslmode = 'disable' %}
+{%- else %}
+  {%- set effective_sslmode = 'prefer' %}
+{%- endif %}
+DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = '{{ effective_sslmode }}'
+DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = '{{ effective_sslmode }}'
+{%- if db_tls_ca and effective_sslmode not in ('disable', 'allow') %}
+DATABASES['default']['OPTIONS']['sslrootcert'] = "{{ db_ca_cert_path }}"
+DATABASES['replica']['OPTIONS']['sslrootcert'] = "{{ db_ca_cert_path }}"
+{%- endif %}
+
 {%- if primary_db_host != replica_db_host %}
 DATABASE_REPLICAS = ['replica']
 {%- endif %}

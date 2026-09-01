@@ -6,8 +6,17 @@ from pathlib import Path
 
 import jubilant
 import pytest
+from tenacity import (
+    Retrying,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
+from src.constants import CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
 from tests.integration.util import (
+    CA_APP,
+    CA_CHARM,
     CACHE_APP,
     CACHE_CHARM,
     DB_APP,
@@ -22,6 +31,7 @@ from tests.integration.util import (
     get_app_integration_data,
     is_active,
     is_blocked,
+    read_container_file,
     remove_integration,
     unit_number,
 )
@@ -35,6 +45,13 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
         charm=DB_CHARM,
         app=DB_APP,
         channel="14/stable",
+        trust=True,
+    )
+
+    juju.deploy(
+        charm=CA_CHARM,
+        app=CA_APP,
+        channel="1/stable",
         trust=True,
     )
 
@@ -66,6 +83,13 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
         trust=True,
     )
 
+    juju.integrate(f"{DB_APP}:certificates", f"{CA_APP}:certificates")
+    juju.wait(
+        ready=all_active(DB_APP, CA_APP),
+        error=any_error(DB_APP, CA_APP),
+        timeout=5 * 60,
+    )
+
     juju.integrate(UBUNTU_SSO_APP, f"{DB_APP}:database")
     juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:redis")
     juju.integrate(
@@ -78,11 +102,13 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     juju.wait(
         ready=all_active(
             DB_APP,
+            CA_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
         ),
         error=any_error(
             DB_APP,
+            CA_APP,
             CACHE_APP,
             UBUNTU_SSO_APP,
         ),
@@ -97,6 +123,13 @@ def test_database_integration(juju: jubilant.Juju) -> None:
     assert database_integration_data, "Database integration data is empty."
     assert database_integration_data["endpoints"]
     assert database_integration_data["read-only-endpoints"]
+
+    ca_content = read_container_file(juju, f"{UBUNTU_SSO_APP}/0", str(DATABASE_CA_CERT_PATH))
+    assert ca_content.strip()
+
+    settings_content = read_container_file(juju, f"{UBUNTU_SSO_APP}/0", str(CONFIG_FILE_PATH))
+    assert "['sslmode'] = 'verify-ca'" in settings_content
+    assert str(DATABASE_CA_CERT_PATH) in settings_content
 
 
 def test_cache_integration(cache_integration_data: dict | None) -> None:
@@ -114,6 +147,9 @@ def test_scale_up(juju: jubilant.Juju) -> None:
         ),
         timeout=5 * 60,
     )
+
+    ca_content = read_container_file(juju, f"{UBUNTU_SSO_APP}/1", str(DATABASE_CA_CERT_PATH))
+    assert ca_content.strip()
 
 
 def test_remove_database_integration(juju: jubilant.Juju) -> None:
@@ -146,6 +182,22 @@ def test_remove_internal_route_integration(juju: jubilant.Juju) -> None:
             ready=is_active(UBUNTU_SSO_APP),
             timeout=5 * 60,
         )
+
+
+def test_disable_database_tls(juju: jubilant.Juju) -> None:
+    juju.remove_relation(f"{DB_APP}:certificates", f"{CA_APP}:certificates")
+
+    for attempt in Retrying(
+        retry=retry_if_exception_type(AssertionError),
+        wait=wait_exponential(multiplier=2, min=1, max=10),
+        stop=stop_after_attempt(15),
+        reraise=True,
+    ):
+        with attempt:
+            settings_content = read_container_file(
+                juju, f"{UBUNTU_SSO_APP}/0", str(CONFIG_FILE_PATH)
+            )
+            assert "['sslmode'] = 'disable'" in settings_content
 
 
 def test_scale_down(juju: jubilant.Juju) -> None:

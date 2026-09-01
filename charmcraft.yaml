@@ -54,6 +54,16 @@ requires:
 
 config:
   options:
+    db_sslmode:
+      type: string
+      default: ""
+      description: |
+        PostgreSQL SSL mode override ('disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full').
+        When left empty (default), sslmode is automatically determined from the database relation:
+        - 'verify-ca' when TLS is enabled and a CA certificate is provided.
+        - 'require' when TLS is enabled without a CA certificate.
+        - 'disable' when TLS is explicitly reported as disabled.
+        - 'prefer' when TLS status is unannounced (opportunistic encryption).
     dev:
       type: boolean
       description: |

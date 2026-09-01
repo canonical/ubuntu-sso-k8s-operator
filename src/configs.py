@@ -17,7 +17,7 @@ from ops import ConfigData, ConfigMeta, Container, Model, SecretNotFoundError
 from ops.pebble import PathError
 from typing_extensions import Self
 
-from constants import CONFIG_FILE_PATH
+from constants import CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
 from env_vars import EnvVars
 from secret import Secrets
 
@@ -66,6 +66,27 @@ class ConfigFile:
 
         rendered = template.render(configs)
         return cls(rendered)
+
+    @classmethod
+    def from_workload_container(cls, workload_container: Container) -> Self:
+        try:
+            with workload_container.pull(cls.file_path, encoding="utf-8") as f:
+                return cls(f.read())
+        except PathError:
+            return cls("")
+
+
+@dataclass(frozen=True)
+class DatabaseCACert:
+    file_path: ClassVar[str | PurePath] = DATABASE_CA_CERT_PATH
+    content: str
+
+    @classmethod
+    def from_sources(cls, *service_config_sources: ServiceConfigSource) -> Self:
+        configs: MutableMapping[str, Any] = ChainMap(
+            *(source.to_service_configs() for source in service_config_sources)
+        )
+        return cls(configs.get("db_tls_ca", ""))
 
     @classmethod
     def from_workload_container(cls, workload_container: Container) -> Self:

@@ -2,6 +2,7 @@
 # See LICENSE file for licensing details.
 
 import logging
+import secrets
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -27,6 +28,8 @@ UBUNTU_SSO_APP = "ubuntu-sso"
 INGRESS_CONFIGURATOR_CHARM = "ingress-configurator"
 PUBLIC_INGRESS_CONFIGURATOR_APP = "ingress-configurator-public"
 INTERNAL_INGRESS_CONFIGURATOR_APP = "ingress-configurator-internal"
+CA_APP = "ca"
+CA_CHARM = "self-signed-certificates"
 REQUIRED_ENV_VARS = ("GH_USERNAME", "GH_PASSWORD")
 
 logger = logging.getLogger(__name__)
@@ -90,6 +93,23 @@ def get_unit_integration_data(
 ) -> dict | None:
     data = get_integration_data(juju, app_name, integration_name)
     return data["related-units"][f"{remote_app_name}/0"]["data"] if data else None
+
+
+def read_container_file(
+    juju: jubilant.Juju,
+    unit: str,
+    path: str,
+    container: str = UBUNTU_SSO_APP,
+) -> str:
+    """Read file content from a workload container."""
+    temp_file = f"/tmp/pebble_pull_{secrets.token_hex(4)}"
+    cmd = (
+        f"PEBBLE_SOCKET=/charm/containers/{container}/pebble.socket "
+        f"/charm/bin/pebble pull {path} {temp_file} && "
+        f"cat {temp_file} && rm -f {temp_file}"
+    )
+    task = juju.exec(cmd, unit=unit)
+    return task.stdout
 
 
 @contextmanager

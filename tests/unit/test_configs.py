@@ -2,12 +2,21 @@
 # See LICENSE file for licensing details.
 
 from collections.abc import Mapping
+from typing import Any
 from unittest.mock import MagicMock, call, create_autospec
 
 import pytest
 from ops import ConfigMeta, Model, SecretNotFoundError
+from ops.pebble import PathError
 
-from configs import CharmConfig, DjangoSecretKey, JujuSecretResolver
+from configs import (
+    CharmConfig,
+    ConfigFile,
+    DatabaseCACert,
+    DjangoSecretKey,
+    JujuSecretResolver,
+)
+from constants import DATABASE_CA_CERT_PATH
 
 
 class TestJujuSecretResolver:
@@ -220,3 +229,232 @@ class TestDjangoSecretKey:
         mocked_model.get_secret.return_value = mocked_secret
 
         assert django_secret_key.to_service_configs() == {"secret_key": "test-secret-key"}
+
+
+class TestDatabaseCACert:
+    def test_from_sources_with_ca_cert(self) -> None:
+        source = MagicMock()
+        source.to_service_configs.return_value = {"db_tls_ca": "ca-cert-content"}
+
+        ca_cert = DatabaseCACert.from_sources(source)
+
+        assert ca_cert.file_path == DATABASE_CA_CERT_PATH
+        assert ca_cert.content == "ca-cert-content"
+
+    def test_from_sources_without_ca_cert(self) -> None:
+        source = MagicMock()
+        source.to_service_configs.return_value = {}
+
+        ca_cert = DatabaseCACert.from_sources(source)
+
+        assert ca_cert.file_path == DATABASE_CA_CERT_PATH
+        assert ca_cert.content == ""
+
+    def test_from_workload_container(self) -> None:
+        mock_container = MagicMock()
+        mock_container.pull.return_value.__enter__.return_value.read.return_value = "cert-data"
+
+        ca_cert = DatabaseCACert.from_workload_container(mock_container)
+
+        assert ca_cert.content == "cert-data"
+
+    def test_from_workload_container_path_error(self) -> None:
+        mock_container = MagicMock()
+        mock_container.pull.side_effect = PathError("not found", "error")
+
+        ca_cert = DatabaseCACert.from_workload_container(mock_container)
+
+        assert ca_cert.content == ""
+
+
+class TestConfigFile:
+    @pytest.fixture
+    def base_service_configs(self) -> dict[str, Any]:
+        return {
+            "dev": False,
+            "hostnames": [],
+            "admin_hostnames": [],
+            "secret_key": "secret",
+            "cache_location": "redis://127.0.0.1:6379",
+            "recaptcha": {},
+            "http_captcha_proxy": "",
+            "https_captcha_proxy": "",
+            "combine": False,
+            "crypto_private_key": {},
+            "primary_db_host": "primary.db",
+            "primary_db_port": "5432",
+            "replica_db_host": "replica.db",
+            "replica_db_port": "5432",
+            "db_name": "sso",
+            "db_username": "user",
+            "db_password": "pwd",
+            "db_tls_enabled": False,
+            "db_tls_ca": "",
+            "db_ca_cert_path": "/etc/postgresql/ca.pem",
+            "smtp_auth": {},
+            "smtp_relay_hostport": "",
+            "smtp_host": "",
+            "smtp_port": 25,
+            "smtp_tls": False,
+            "email_whitelist_regexp_list": [],
+            "noreply_from_address": "",
+            "embedded_trust_root": "",
+            "google_analytics_id": "",
+            "google_tag_manager_id": "",
+            "gpg_service_endpoint": "",
+            "gpg_service_timeout": 30,
+            "honeypot_field_name": "",
+            "lp_api_url": "",
+            "lp_api_credentials": {},
+            "openid_launchpad_staff_teams": [],
+            "openid_launchpad_teams_mapping": {},
+            "openid_token_limit": 0,
+            "openid_token_ttl": 0,
+            "saml_remotes": [],
+            "google_saml_credentials": {},
+            "throttle_whitelist_email_regexp_list": [],
+            "twofactor_failure_notification_emails": [],
+            "twofactor_failure_notification_teams": [],
+            "twofactor_mandatory_teams": [],
+            "twofactor_service_identifier": "",
+            "admin_audit_emails_recipients": [],
+            "statsd_hostport": "",
+            "statsd_prefix": "",
+            "raven_sentry_dsn": "",
+        }
+
+    def test_from_sources_with_db_ssl_enabled_and_ca(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["db_tls_enabled"] = True
+        configs["db_tls_ca"] = "ca-cert-content"
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert (
+            "DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'verify-ca'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['default']['OPTIONS']['sslrootcert'] = \"/etc/postgresql/ca.pem\""
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = 'verify-ca'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica']['OPTIONS']['sslrootcert'] = \"/etc/postgresql/ca.pem\""
+            in config_file.content
+        )
+
+    def test_from_sources_with_db_ssl_enabled_without_ca(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["db_tls_enabled"] = True
+        configs["db_tls_ca"] = ""
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert (
+            "DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'require'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = 'require'"
+            in config_file.content
+        )
+        assert "sslrootcert" not in config_file.content
+
+    def test_from_sources_with_db_ssl_unannounced(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["db_tls_enabled"] = None
+        configs["db_tls_ca"] = ""
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert (
+            "DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'prefer'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = 'prefer'"
+            in config_file.content
+        )
+        assert "sslrootcert" not in config_file.content
+
+    def test_from_sources_with_db_ssl_disabled(self, base_service_configs: dict[str, Any]) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["db_tls_enabled"] = False
+        configs["db_tls_ca"] = ""
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert (
+            "DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'disable'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = 'disable'"
+            in config_file.content
+        )
+        assert "sslrootcert" not in config_file.content
+
+    def test_from_sources_with_db_sslmode_override_verify_full(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["db_sslmode"] = "verify-full"
+        configs["db_tls_enabled"] = True
+        configs["db_tls_ca"] = "ca-cert-content"
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert (
+            "DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'verify-full'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = 'verify-full'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['default']['OPTIONS']['sslrootcert'] = \"/etc/postgresql/ca.pem\""
+            in config_file.content
+        )
+
+    def test_from_sources_with_db_sslmode_override_disable_with_tls(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["db_sslmode"] = "disable"
+        configs["db_tls_enabled"] = True
+        configs["db_tls_ca"] = "ca-cert-content"
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert (
+            "DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'disable'"
+            in config_file.content
+        )
+        assert (
+            "DATABASES['replica'].setdefault('OPTIONS', {})['sslmode'] = 'disable'"
+            in config_file.content
+        )
+        assert "sslrootcert" not in config_file.content

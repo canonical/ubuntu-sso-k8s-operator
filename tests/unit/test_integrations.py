@@ -115,6 +115,8 @@ class TestDatabaseConfig:
             username="username",
             password="password",
             migration_version="migration_version",
+            tls_enabled=True,
+            tls_ca="ca-cert-content",
         )
 
     @pytest.fixture
@@ -131,6 +133,9 @@ class TestDatabaseConfig:
             "db_name": "database",
             "db_username": "username",
             "db_password": "password",
+            "db_tls_enabled": True,
+            "db_tls_ca": "ca-cert-content",
+            "db_ca_cert_path": "/etc/postgresql/ca.pem",
         }
 
     def test_load_with_integration(self, mocked_requirer: MagicMock) -> None:
@@ -156,6 +161,65 @@ class TestDatabaseConfig:
             password="password",
             database="database",
             migration_version="migration_version_1",
+            tls_enabled=None,
+            tls_ca="",
+        )
+
+    def test_load_with_integration_tls_enabled(self, mocked_requirer: MagicMock) -> None:
+        integration_id = 1
+        mocked_requirer.relations = [MagicMock(id=integration_id)]
+        mocked_requirer.database = "database"
+        mocked_requirer.fetch_relation_data.return_value = {
+            integration_id: {
+                "endpoints": "host:port",
+                "read-only-endpoints": "read-only-host:read-only-port",
+                "username": "username",
+                "password": "password",
+                "tls": "True",
+                "tls-ca": "ca-cert-content",
+            }
+        }
+
+        actual = DatabaseConfig.load(mocked_requirer)
+        assert actual == DatabaseConfig(
+            host="host",
+            port="port",
+            read_only_host="read-only-host",
+            read_only_port="read-only-port",
+            username="username",
+            password="password",
+            database="database",
+            migration_version="migration_version_1",
+            tls_enabled=True,
+            tls_ca="ca-cert-content",
+        )
+
+    def test_load_with_integration_tls_disabled(self, mocked_requirer: MagicMock) -> None:
+        integration_id = 1
+        mocked_requirer.relations = [MagicMock(id=integration_id)]
+        mocked_requirer.database = "database"
+        mocked_requirer.fetch_relation_data.return_value = {
+            integration_id: {
+                "endpoints": "host:port",
+                "read-only-endpoints": "read-only-host:read-only-port",
+                "username": "username",
+                "password": "password",
+                "tls": "False",
+            }
+        }
+
+        actual = DatabaseConfig.load(mocked_requirer)
+        assert actual == DatabaseConfig(
+            host="host",
+            port="port",
+            read_only_host="read-only-host",
+            read_only_port="read-only-port",
+            username="username",
+            password="password",
+            database="database",
+            migration_version="migration_version_1",
+            tls_enabled=False,
+            tls_ca="",
         )
 
     def test_load_without_integration(self, mocked_requirer: MagicMock) -> None:
