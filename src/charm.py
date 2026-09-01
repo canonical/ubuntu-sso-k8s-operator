@@ -229,7 +229,13 @@ class UbuntuSSOCharm(CharmBase):
         if not container_connectivity(self):
             return False
 
+        if not database_resource_is_created(self):
+            return False
+
         database_config = DatabaseConfig.load(self.database_requirer)
+        if not database_config.migration_version:
+            return False
+
         return self.peer_data[database_config.migration_version] != self._workload_service.version
 
     @property
@@ -267,7 +273,6 @@ class UbuntuSSOCharm(CharmBase):
 
     def _on_ubuntu_sso_pebble_ready(self, event: PebbleReadyEvent) -> None:
         if not container_connectivity(self):
-            self.unit.status = WaitingStatus("Container is not connected yet")
             event.defer()
             return
 
@@ -288,33 +293,7 @@ class UbuntuSSOCharm(CharmBase):
         self._holistic_handler(event)
 
     def _on_database_created(self, event: DatabaseCreatedEvent) -> None:
-        if not container_connectivity(self):
-            self.unit.status = WaitingStatus("Container is not connected yet")
-            event.defer()
-            return
-
         self._holistic_handler(event)
-
-        if not self.migration_needed:
-            return
-
-        if not self.unit.is_leader():
-            logger.info(
-                "Unit does not have leadership. Wait for leader unit to run the migration."
-            )
-            event.defer()
-            return
-
-        try:
-            self._cli.migrate()
-        except MigrationError:
-            logger.error(
-                "Auto migration job failed. Please use the run-migration Juju action to run the migration manually"
-            )
-            return
-
-        migration_version = DatabaseConfig.load(self.database_requirer).migration_version
-        self.peer_data[migration_version] = self._workload_service.version
 
     def _on_database_changed(self, event: DatabaseEndpointsChangedEvent) -> None:
         self._holistic_handler(event)
@@ -399,10 +378,27 @@ class UbuntuSSOCharm(CharmBase):
             self._pebble_service.plan(self._pebble_layer, *self.config_files)
         except PebbleServiceError:
             logger.error("Failed to start the service, please check the container logs")
-            self.unit.status = BlockedStatus(
-                f"Failed to restart the service, please check the {WORKLOAD_CONTAINER} logs"
+            return
+
+        if not self.migration_needed:
+            return
+
+        if not self.unit.is_leader():
+            logger.info(
+                "Unit does not have leadership. Wait for leader unit to run the migration."
             )
             return
+
+        try:
+            self._cli.migrate()
+        except MigrationError:
+            logger.error(
+                "Auto migration job failed. Please use the run-migration Juju action to run the migration manually"
+            )
+            return
+
+        migration_version = DatabaseConfig.load(self.database_requirer).migration_version
+        self.peer_data[migration_version] = self._workload_service.version
 
     def _on_run_migration_action(self, event: ActionEvent) -> None:
         if not self.unit.is_leader():
@@ -415,6 +411,16 @@ class UbuntuSSOCharm(CharmBase):
 
         if not peer_integration_exists(self):
             event.fail("Peer integration is not ready")
+            return
+
+        if not database_resource_is_created(self):
+            event.fail("Database resource is not created yet")
+            return
+
+        try:
+            self._pebble_service.plan(self._pebble_layer, *self.config_files)
+        except PebbleServiceError as err:
+            event.fail(f"Failed to sync configuration files: {err}")
             return
 
         event.log("Started migrating the database")

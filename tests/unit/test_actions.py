@@ -10,7 +10,12 @@ from ops.model import ActiveStatus
 
 from charm import UbuntuSSOCharm
 from constants import WORKLOAD_CONTAINER
-from exceptions import CommandLineError, MigrationError, UnverifiedAccountFoundError
+from exceptions import (
+    CommandLineError,
+    MigrationError,
+    PebbleServiceError,
+    UnverifiedAccountFoundError,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -81,8 +86,8 @@ class TestRunMigrationAction:
 
         mocked_cli.assert_not_called()
 
-    @patch("charm.CommandLine.migrate", side_effect=MigrationError("boom"))
-    def test_when_migration_failed(
+    @patch("charm.CommandLine.migrate")
+    def test_when_database_resource_not_ready(
         self,
         mocked_cli: MagicMock,
         peer_integration: testing.PeerRelation,
@@ -95,15 +100,64 @@ class TestRunMigrationAction:
             leader=True,
         )
 
+        with pytest.raises(testing.ActionFailed, match="Database resource is not created yet"):
+            ctx.run(ctx.on.action(name="run-migration"), state_in)
+
+        mocked_cli.assert_not_called()
+
+    @patch("charm.PebbleService.plan", side_effect=PebbleServiceError("pebble error"))
+    @patch("charm.CommandLine.migrate")
+    def test_when_planning_failed(
+        self,
+        mocked_cli: MagicMock,
+        mocked_plan: MagicMock,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            leader=True,
+        )
+
+        with pytest.raises(
+            testing.ActionFailed, match="Failed to sync configuration files: pebble error"
+        ):
+            ctx.run(ctx.on.action(name="run-migration"), state_in)
+
+        mocked_cli.assert_not_called()
+
+    @patch("charm.PebbleService.plan")
+    @patch("charm.CommandLine.migrate", side_effect=MigrationError("boom"))
+    def test_when_migration_failed(
+        self,
+        mocked_cli: MagicMock,
+        mocked_plan: MagicMock,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            leader=True,
+        )
+
         with pytest.raises(testing.ActionFailed, match="Database migration failed: boom"):
             ctx.run(ctx.on.action(name="run-migration", params={"timeout": 100}), state_in)
 
+        mocked_plan.assert_called_once()
         mocked_cli.assert_called_once_with(timeout=100.0)
 
+    @patch("charm.PebbleService.plan")
     @patch("charm.CommandLine.migrate")
     def test_when_migration_succeeded(
         self,
         mocked_cli: MagicMock,
+        mocked_plan: MagicMock,
         peer_integration: testing.PeerRelation,
         database_integration: testing.Relation,
         mocked_workload_service_version: MagicMock,
@@ -118,6 +172,7 @@ class TestRunMigrationAction:
 
         state_out = ctx.run(ctx.on.action(name="run-migration", params={"timeout": 180}), state_in)
 
+        mocked_plan.assert_called_once()
         mocked_cli.assert_called_once_with(timeout=180.0)
         assert "Started migrating the database" in ctx.action_logs
         assert "Successfully migrated the database" in ctx.action_logs
