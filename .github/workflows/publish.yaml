@@ -53,14 +53,14 @@ jobs:
 
   build:
     name: Build charm
-    uses: canonical/identity-team/.github/workflows/_charm-build.yaml@e017941885bd1d17774bf7be2cbbb1d1abe80d9e # v1.16.0
+    uses: canonical/identity-team/.github/workflows/_charm-build.yaml@b5428d226e364de1c5ad601c1ec27c333f489d1d # v1.16.2
     with:
       use-charmcraftcache: false
       base: "24.04"
 
   scan:
     needs: build
-    uses: canonical/identity-team/.github/workflows/_secscan.yaml@e017941885bd1d17774bf7be2cbbb1d1abe80d9e # v1.16.0
+    uses: canonical/identity-team/.github/workflows/_secscan.yaml@b5428d226e364de1c5ad601c1ec27c333f489d1d # v1.16.2
     with:
       artifacts-format: charm
       artifacts-key: ${{ needs.build.outputs.artifacts-key }}
