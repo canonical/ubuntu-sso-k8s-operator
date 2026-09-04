@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.1.2](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.1...v1.1.2) (2026-09-04)
+
+
+### Bug Fixes
+
+* add database ssl support ([49efc24](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/49efc24f52b0c1dcfa282cbcb5e0f793d5bdab9e))
+* add log lvel config ([99eebc9](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/99eebc988da7b62cdd1b722fb876f2d08a329668))
+* **deps:** update dependency lightkube to v1 ([2e3ee36](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/2e3ee36b949e1f609b7dea95ec23e5bd91ff83a8))
+* **deps:** update dependency lightkube to v1 ([ef27de3](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/ef27de38ab41afd95fcb35f02b533b2b83ac2e04))
+* **deps:** update dependency lightkube to v1.0.1 ([104bd9d](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/104bd9da7b0db5213f1a9d918e564c6db0c60061))
+* **deps:** update dependency lightkube to v1.0.1 ([deaf89f](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/deaf89fb9543f1dc3b01b518cb4b6fd00eacd210))
+* **deps:** update dependency ops to v3.8.1 ([e312de1](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/e312de1be05f99f61b6fb81a2735d52fc41a6c52))
+* **deps:** update dependency ops to v3.8.1 ([c34e064](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/c34e0644e97e1a93c54defb13e7aca351f3cff3d))
+* **deps:** update dependency ops to v3.8.2 ([83da946](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/83da94650ba53c2e534baedecd5e4cbb36cfc48e))
+* **deps:** update dependency ops to v3.8.2 ([46bd67c](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/46bd67c74108549678eeadfe745114d53343ae7a))
+* fix database migration reconciliation ([bdc8c56](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/bdc8c566a45cd8d776bbdfe682db93a66f78f24d))
+* fix the charm base ([b27ac5a](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/b27ac5a020a40629afecd1dbb09df203c565637e))
+* fix the integration test ([1e0f556](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/1e0f556b5dfcdc41e1f45767b40acf6fa9f7a5ae))
+* fix the snap juju running integration test issue ([6069d3f](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/6069d3f48fbda95e911cb7691f828ff1344fb00e))
+* refactor the CharmConfig class to dynamically identify the charm config ([d84e787](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/d84e7870fd7b24a3c3e2ab8253f331699de2f26e))
+* replace traefik charm with ingress-configurator charm in integration test ([c9cec5b](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/c9cec5b5acfa3c90311ac82458098999afb25890))
+
 ## [1.1.1](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.0...v1.1.1) (2026-07-06)
 
 
