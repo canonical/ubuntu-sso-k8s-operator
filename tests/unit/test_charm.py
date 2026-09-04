@@ -89,26 +89,8 @@ class TestSecretChangedEvent:
 
 
 class TestDatabaseCreatedEvent:
-    def test_when_container_not_connected(
+    def test_when_event_emitted(
         self,
-        mocked_charm_holistic_handler: MagicMock,
-        database_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=False)
-        state_in = testing.State(
-            containers={container}, relations=[database_integration], leader=True
-        )
-
-        state_out = ctx.run(ctx.on.relation_changed(database_integration), state_in)
-
-        assert len(state_out.deferred) == 1
-        mocked_charm_holistic_handler.assert_not_called()
-
-    @patch("charm.CommandLine.get_application_version", return_value="1.0.0")
-    def test_when_container_connected(
-        self,
-        _: MagicMock,
         mocked_charm_holistic_handler: MagicMock,
         database_integration: testing.Relation,
     ) -> None:
@@ -121,97 +103,6 @@ class TestDatabaseCreatedEvent:
         ctx.run(ctx.on.relation_changed(database_integration), state_in)
 
         mocked_charm_holistic_handler.assert_called_once()
-
-    @patch("charm.CommandLine.migrate")
-    def test_when_migration_not_needed(
-        self,
-        mocked_migrate: MagicMock,
-        mocked_charm_holistic_handler: MagicMock,
-        database_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container}, relations=[database_integration], leader=True
-        )
-
-        ctx.run(ctx.on.relation_changed(database_integration), state_in)
-
-        mocked_charm_holistic_handler.assert_called_once()
-        mocked_migrate.assert_not_called()
-
-    @patch("charm.CommandLine.migrate")
-    def test_when_migration_needed_but_not_leader(
-        self,
-        mocked_migrate: MagicMock,
-        mocked_migration_needed: MagicMock,
-        mocked_charm_holistic_handler: MagicMock,
-        database_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container}, relations=[database_integration], leader=False
-        )
-
-        state_out = ctx.run(ctx.on.relation_changed(database_integration), state_in)
-
-        assert len(state_out.deferred) == 1
-        mocked_charm_holistic_handler.assert_called_once()
-        mocked_migrate.assert_not_called()
-
-    @patch("charm.CommandLine.migrate", side_effect=MigrationError)
-    def test_when_migration_failed(
-        self,
-        mocked_migrate: MagicMock,
-        mocked_migration_needed: MagicMock,
-        mocked_charm_holistic_handler: MagicMock,
-        peer_integration: testing.PeerRelation,
-        database_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container},
-            relations=[peer_integration, database_integration],
-            leader=True,
-        )
-
-        state_out = ctx.run(ctx.on.relation_changed(database_integration), state_in)
-
-        mocked_charm_holistic_handler.assert_called_once()
-        mocked_migrate.assert_called_once_with()
-
-        peer = state_out.get_relation(peer_integration.id)
-        assert peer is not None
-        assert f"migration_version_{database_integration.id}" not in peer.local_app_data
-
-    @patch("charm.CommandLine.migrate")
-    def test_when_migration_succeeded(
-        self,
-        mocked_migrate: MagicMock,
-        mocked_migration_needed: MagicMock,
-        mocked_charm_holistic_handler: MagicMock,
-        mocked_workload_service_version: MagicMock,
-        peer_integration: testing.PeerRelation,
-        database_integration: testing.Relation,
-    ) -> None:
-        ctx = testing.Context(UbuntuSSOCharm)
-        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(
-            containers={container},
-            relations=[peer_integration, database_integration],
-            leader=True,
-        )
-
-        state_out = ctx.run(ctx.on.relation_changed(database_integration), state_in)
-
-        mocked_charm_holistic_handler.assert_called_once()
-        mocked_migrate.assert_called_once_with()
-
-        peer = state_out.get_relation(peer_integration.id)
-        assert peer is not None
-        assert peer.local_app_data[f"migration_version_{database_integration.id}"] == '"1.0.0"'
 
 
 class TestDatabaseChangedEvent:
@@ -451,6 +342,41 @@ class TestHolisticHandler:
             mocked_pebble_layer.return_value, *mocked_config_files.return_value
         )
 
+    def test_when_all_conditions_met_without_public_ingress(
+        self,
+        peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+            ],
+            secrets={django_secret},
+        )
+
+        with (
+            patch(
+                "charm.UbuntuSSOCharm.config_files", new_callable=PropertyMock, return_value=[]
+            ) as mocked_config_files,
+            patch(
+                "charm.UbuntuSSOCharm._pebble_layer",
+                new_callable=PropertyMock,
+                return_value=MagicMock(),
+            ) as mocked_pebble_layer,
+            patch("charm.PebbleService.plan") as mocked_plan,
+        ):
+            state_out = ctx.run(ctx.on.config_changed(), state_in)
+
+        assert len(state_out.deferred) == 0
+        mocked_plan.assert_called_once_with(
+            mocked_pebble_layer.return_value, *mocked_config_files.return_value
+        )
+
     def test_when_planning_failed(
         self,
         peer_integration: testing.PeerRelation,
@@ -495,6 +421,217 @@ class TestHolisticHandler:
 
         mocked_plan.assert_called_once()
         assert "Failed to start the service, please check the container logs" in caplog.text
+
+    @patch("charm.CommandLine.migrate")
+    def test_when_migration_not_needed(
+        self,
+        mocked_migrate: MagicMock,
+        peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            secrets={django_secret},
+            leader=True,
+        )
+
+        with (
+            patch(
+                "charm.UbuntuSSOCharm.migration_needed",
+                new_callable=PropertyMock,
+                return_value=False,
+            ),
+            patch("charm.UbuntuSSOCharm.config_files", new_callable=PropertyMock, return_value=[]),
+            patch(
+                "charm.UbuntuSSOCharm._pebble_layer",
+                new_callable=PropertyMock,
+                return_value=MagicMock(),
+            ),
+            patch("charm.PebbleService.plan"),
+        ):
+            ctx.run(ctx.on.config_changed(), state_in)
+
+        mocked_migrate.assert_not_called()
+
+    @patch("charm.CommandLine.migrate")
+    def test_when_migration_needed_but_not_leader(
+        self,
+        mocked_migrate: MagicMock,
+        mocked_migration_needed: MagicMock,
+        peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            secrets={django_secret},
+            leader=False,
+        )
+
+        with (
+            patch("charm.UbuntuSSOCharm.config_files", new_callable=PropertyMock, return_value=[]),
+            patch(
+                "charm.UbuntuSSOCharm._pebble_layer",
+                new_callable=PropertyMock,
+                return_value=MagicMock(),
+            ),
+            patch("charm.PebbleService.plan"),
+        ):
+            ctx.run(ctx.on.config_changed(), state_in)
+
+        mocked_migrate.assert_not_called()
+
+    @patch("charm.CommandLine.migrate", side_effect=MigrationError)
+    def test_when_migration_failed(
+        self,
+        mocked_migrate: MagicMock,
+        mocked_migration_needed: MagicMock,
+        peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            secrets={django_secret},
+            leader=True,
+        )
+
+        with (
+            patch("charm.UbuntuSSOCharm.config_files", new_callable=PropertyMock, return_value=[]),
+            patch(
+                "charm.UbuntuSSOCharm._pebble_layer",
+                new_callable=PropertyMock,
+                return_value=MagicMock(),
+            ),
+            patch("charm.PebbleService.plan"),
+        ):
+            state_out = ctx.run(ctx.on.config_changed(), state_in)
+
+        mocked_migrate.assert_called_once_with()
+        peer = state_out.get_relation(peer_integration.id)
+        assert peer is not None
+        assert f"migration_version_{database_integration.id}" not in peer.local_app_data
+
+    @patch("charm.CommandLine.migrate")
+    def test_when_migration_succeeded(
+        self,
+        mocked_migrate: MagicMock,
+        mocked_migration_needed: MagicMock,
+        mocked_workload_service_version: MagicMock,
+        peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            secrets={django_secret},
+            leader=True,
+        )
+
+        with (
+            patch("charm.UbuntuSSOCharm.config_files", new_callable=PropertyMock, return_value=[]),
+            patch(
+                "charm.UbuntuSSOCharm._pebble_layer",
+                new_callable=PropertyMock,
+                return_value=MagicMock(),
+            ),
+            patch("charm.PebbleService.plan"),
+        ):
+            state_out = ctx.run(ctx.on.config_changed(), state_in)
+
+        mocked_migrate.assert_called_once_with()
+        peer = state_out.get_relation(peer_integration.id)
+        assert peer is not None
+        assert peer.local_app_data[f"migration_version_{database_integration.id}"] == '"1.0.0"'
+
+
+class TestMigrationNeeded:
+    def test_when_peer_integration_missing(
+        self,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, relations=[database_integration])
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            assert not charm.migration_needed
+
+    def test_when_container_not_connected(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=False)
+        state_in = testing.State(
+            containers={container}, relations=[peer_integration, database_integration]
+        )
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            assert not charm.migration_needed
+
+    def test_when_database_resource_not_created(
+        self,
+        peer_integration: testing.PeerRelation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, relations=[peer_integration])
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            assert not charm.migration_needed
+
+    def test_when_migration_version_matches_workload_version(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        mocked_workload_service_version: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        peer_integration.local_app_data[f"migration_version_{database_integration.id}"] = '"1.0.0"'
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+        )
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            assert not charm.migration_needed
+
+    def test_when_migration_version_differs_from_workload_version(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        mocked_workload_service_version: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+        )
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            assert charm.migration_needed
 
 
 class TestConfigFiles:

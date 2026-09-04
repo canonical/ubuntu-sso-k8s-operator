@@ -80,7 +80,6 @@ NOOP_CONDITIONS: tuple[Condition, ...] = (
     database_integration_exists,
     database_resource_is_created,
     secrets_is_ready,
-    public_ingress_integration_exists,
     db_sslmode_is_valid,
 )
 
