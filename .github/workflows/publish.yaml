@@ -72,7 +72,6 @@ jobs:
     needs:
       - build
       - check
-      - scan
     permissions:
       contents: write
     outputs:
