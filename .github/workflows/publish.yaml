@@ -18,6 +18,11 @@ on:
         required: false
         default: ''
         type: string
+      use-charmcraftcache:
+        description: Enable usage of charmcraftcache
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -29,11 +34,47 @@ jobs:
     outputs:
       track: ${{ steps.check_step.outputs.track }}
       channel: ${{ steps.export.outputs.channel }}
+      charm-name: ${{ steps.info.outputs.charm-name }}
+      architectures: ${{ steps.info.outputs.architectures }}
+      platforms: ${{ steps.info.outputs.platforms }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Get charm info
+        id: info
+        run: |
+          charm_name=$(cat charmcraft.yaml | yq '.name')
+          charm_base=$(cat charmcraft.yaml | yq '.base // ""')
+          platforms_json=$(cat charmcraft.yaml | yq '.platforms | keys | tojson')
+
+          platforms=$(echo "$platforms_json" | jq -c --arg charm "$charm_name" --arg charm_base "$charm_base" '
+            map(. as $platform |
+              if ($platform | contains(":")) then
+                ($platform | split(":")) as $parts |
+                {
+                  base: ($parts[0] | sub("^ubuntu@"; "")),
+                  architecture: $parts[-1],
+                  charm_path: ($charm + "_" + ($platform | gsub(":"; "-")) + ".charm")
+                }
+              elif $charm_base != "" then
+                {
+                  base: ($charm_base | sub("^ubuntu@"; "")),
+                  architecture: $platform,
+                  charm_path: ($charm + "_" + $platform + ".charm")
+                }
+              else
+                error("A top-level base is required for shorthand platform names")
+              end
+            )
+          ')
+          architectures=$(echo "$platforms" | jq -c 'map(.architecture) | unique')
+
+          echo "charm-name=$charm_name" >> $GITHUB_OUTPUT
+          echo "architectures=$architectures" >> $GITHUB_OUTPUT
+          echo "platforms=$platforms" >> $GITHUB_OUTPUT
 
       - name: Get current branch
         id: check_step
@@ -52,19 +93,29 @@ jobs:
         run: echo channel=${{ env.channel }} >> $GITHUB_OUTPUT
 
   build:
-    name: Build charm
+    name: Build charm (${{ matrix.platform.base }} | ${{ matrix.platform.architecture }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJson(needs.check.outputs.platforms) }}
     uses: canonical/identity-team/.github/workflows/_charm-build.yaml@b5428d226e364de1c5ad601c1ec27c333f489d1d # v1.16.2
     with:
-      use-charmcraftcache: false
-      base: "24.04"
+      use-charmcraftcache: ${{ inputs.use-charmcraftcache || false }}
+      architecture: ${{ matrix.platform.architecture }}
+      base: ${{ matrix.platform.base }}
 
   scan:
-    needs: build
+    needs: [build, check]
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJson(needs.check.outputs.platforms) }}
     uses: canonical/identity-team/.github/workflows/_secscan.yaml@b5428d226e364de1c5ad601c1ec27c333f489d1d # v1.16.2
     with:
       artifacts-format: charm
-      artifacts-key: ${{ needs.build.outputs.artifacts-key }}
-      artifact-paths: ${{ needs.build.outputs.charm-paths }}
+      artifacts-key: ${{ github.sha }}-build-${{ matrix.platform.base }}-${{ matrix.platform.architecture }}
+      artifact-paths: ${{ matrix.platform.charm_path }}
 
   publish-charm:
     name: Publish Charm
@@ -94,7 +145,16 @@ jobs:
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          name: ${{ needs.build.outputs.artifacts-key }}
+          path: downloaded-charms/
+
+      - name: Flatten and stage charms
+        run: |
+          find downloaded-charms/ -name "*.charm" -type f -exec cp {} . \;
+
+          # 1. Create a space-separated list for the 'gh release upload' command
+          echo "files=$(find . -maxdepth 1 -name "*.charm" -type f -printf '%P ')" >> $GITHUB_ENV
+          # 2. Create a comma-separated list for the 'upload-charm' action
+          echo "charms_list=$(find . -maxdepth 1 -name "*.charm" -type f -printf '%P\n' | paste -sd, -)" >> $GITHUB_ENV
 
       - name: Log in to GHCR
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
@@ -103,19 +163,68 @@ jobs:
           username: canonical-iam
           password: ${{ secrets.GHCR_CREDENTIALS }}
 
+      - name: Upload multi-architecture OCI resources
+        run: |
+          # Parse OCI resources safely from available metadata files
+          OCI_RESOURCES=$(yq '.resources // {} | to_entries | .[] | select(.value.type == "oci-image") | .key + "=" + .value.upstream-source' charmcraft.yaml metadata.yaml 2>/dev/null || true)
+
+          if [ -n "$OCI_RESOURCES" ]; then
+            sudo snap install charmcraft --classic --channel 4.x/stable
+
+            CHARM_NAME=$(yq '.name' charmcraft.yaml metadata.yaml 2>/dev/null | head -n 1)
+
+            # Map the array output from the check job
+            CHARM_ARCHS=$(echo '${{ needs.check.outputs.architectures }}' | jq -r 'join(",")')
+            echo "Dynamic target architectures: $CHARM_ARCHS"
+
+            RESOURCE_OVERRIDES=""
+            for entry in $OCI_RESOURCES; do
+              RESOURCE_NAME="${entry%%=*}"
+              UPSTREAM_SOURCE="${entry#*=}"
+
+              if [ -n "$UPSTREAM_SOURCE" ] && [ "$UPSTREAM_SOURCE" != "null" ]; then
+                # Ensure the image reference is a valid container transport string by adding docker:// prefix if needed
+                if [[ "$UPSTREAM_SOURCE" != *"://"* ]]; then
+                  IMAGE_REF="docker://$UPSTREAM_SOURCE"
+                else
+                  IMAGE_REF="$UPSTREAM_SOURCE"
+                fi
+
+                echo "Uploading $IMAGE_REF as $RESOURCE_NAME..."
+                UPLOAD_OUT=$(charmcraft upload-resource --format json "$CHARM_NAME" "$RESOURCE_NAME" --image="$IMAGE_REF")
+                REVISION=$(echo "$UPLOAD_OUT" | jq -r '.revision')
+                echo "Uploaded revision: $REVISION"
+
+                echo "Enabling multi-arch compatibility ($CHARM_ARCHS) for revision $REVISION..."
+                charmcraft set-resource-architectures "$CHARM_NAME" "$RESOURCE_NAME" --revision="$REVISION" "$CHARM_ARCHS"
+
+                if [ -n "$RESOURCE_OVERRIDES" ]; then
+                  RESOURCE_OVERRIDES="${RESOURCE_OVERRIDES},"
+                fi
+                RESOURCE_OVERRIDES="${RESOURCE_OVERRIDES}${RESOURCE_NAME}:${REVISION}"
+              fi
+            done
+
+            echo "RESOURCE_OVERRIDES=$RESOURCE_OVERRIDES" >> $GITHUB_ENV
+            echo "Configured resource overrides: $RESOURCE_OVERRIDES"
+          fi
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMCRAFT_CREDENTIALS }}
+
       - name: Upload charm to charmhub
         uses: canonical/charming-actions/upload-charm@1753e0803f70445132e92acd45c905aba6473225 # 2.7.0
         with:
           credentials: ${{ secrets.CHARMCRAFT_CREDENTIALS }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           channel: ${{ steps.parse-inputs.outputs.destination_channel }}
+          built-charm-path: ${{ env.charms_list }}
           destructive-mode: false
-          built-charm-path: ${{ needs.build.outputs.charm-paths}}
           github-tag: false
-
-      - run: echo "files=$(echo ${{ needs.build.outputs.charm-paths}} | jq -R -r '. | sub(","; " ")')" >> $GITHUB_ENV
+          upload-image: false
+          resource-overrides: ${{ env.RESOURCE_OVERRIDES }}
 
       - name: Upload charms to release
-        run: gh release upload ${{ github.ref_name}} ${{ env.files }}
+        if: startsWith(github.ref, 'refs/tags/')
+        run: gh release upload ${{ github.ref_name }} ${{ env.files }} --clobber
         env:
           GH_TOKEN: ${{ github.token }}
