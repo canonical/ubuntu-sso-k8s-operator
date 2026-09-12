@@ -342,6 +342,39 @@ class TestHolisticHandler:
             mocked_pebble_layer.return_value, *mocked_config_files.return_value
         )
 
+    def test_when_charm_config_is_invalid(
+        self,
+        peer_integration: testing.PeerRelation,
+        django_secret: testing.Secret,
+        database_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
+    ) -> None:
+        # Arrange
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                public_ingress_integration,
+                internal_ingress_integration,
+            ],
+            secrets={django_secret},
+            config={"log_level": "verbose"},
+        )
+
+        # Act
+        with patch("charm.PebbleService.plan") as mocked_plan:
+            state_out = ctx.run(ctx.on.config_changed(), state_in)
+
+        # Assert
+        # No plan means no configuration file is pushed and the workload service
+        # is not restarted, and the event is dropped rather than deferred.
+        mocked_plan.assert_not_called()
+        assert len(state_out.deferred) == 0
+
     def test_when_all_conditions_met_without_public_ingress(
         self,
         peer_integration: testing.PeerRelation,
@@ -692,7 +725,72 @@ class TestCollectStatusEvent:
         state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
 
         assert isinstance(state_out.unit_status, testing.BlockedStatus)
-        assert "Invalid 'db_sslmode' config: 'invalid_sslmode'" in state_out.unit_status.message
+        assert "Invalid configuration" in state_out.unit_status.message
+        assert "db_sslmode='invalid_sslmode'" in state_out.unit_status.message
+
+    def test_when_log_level_is_invalid(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        # Arrange
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_ingress_integration,
+            ],
+            secrets={django_secret},
+            config={"log_level": "verbose"},
+            leader=True,
+        )
+
+        # Act
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        # Assert
+        assert isinstance(state_out.unit_status, testing.BlockedStatus)
+        assert "Invalid configuration" in state_out.unit_status.message
+        assert "log_level='verbose'" in state_out.unit_status.message
+
+    def test_when_multiple_configs_are_invalid(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        # Arrange
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_ingress_integration,
+            ],
+            secrets={django_secret},
+            config={"db_sslmode": "invalid_sslmode", "log_level": "verbose"},
+            leader=True,
+        )
+
+        # Act
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        # Assert
+        assert isinstance(state_out.unit_status, testing.BlockedStatus)
+        assert "db_sslmode='invalid_sslmode'" in state_out.unit_status.message
+        assert "log_level='verbose'" in state_out.unit_status.message
 
     def test_when_db_sslmode_is_valid(
         self,

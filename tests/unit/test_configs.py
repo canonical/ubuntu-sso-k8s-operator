@@ -8,13 +8,17 @@ from unittest.mock import MagicMock, call, create_autospec
 import pytest
 from ops import ConfigMeta, Model, SecretNotFoundError
 from ops.pebble import PathError
+from pydantic import ValidationError
 
 from configs import (
     CharmConfig,
     ConfigFile,
+    ConstrainedConfig,
     DatabaseCACert,
+    DbSslMode,
     DjangoSecretKey,
     JujuSecretResolver,
+    LogLevel,
 )
 from constants import DATABASE_CA_CERT_PATH
 
@@ -187,6 +191,144 @@ class TestCharmConfig:
     ) -> None:
         charm_config = CharmConfig(config_input, {}, mocked_secret_resolver)
         assert charm_config.to_env_vars() == expected_env_vars
+
+    def test_error_when_config_is_valid(self, mocked_secret_resolver: MagicMock) -> None:
+        # Arrange
+        config = {"db_sslmode": "verify-full", "log_level": "DEBUG"}
+        charm_config = CharmConfig(config, {}, mocked_secret_resolver)
+
+        # Act
+        actual = charm_config.error
+
+        # Assert
+        assert actual is None
+
+    def test_error_when_config_is_unset(self, mocked_secret_resolver: MagicMock) -> None:
+        # Arrange
+        config: Mapping[str, str] = {}
+        charm_config = CharmConfig(config, {}, mocked_secret_resolver)
+
+        # Act
+        actual = charm_config.error
+
+        # Assert
+        assert actual is None
+
+    def test_error_when_db_sslmode_is_invalid(self, mocked_secret_resolver: MagicMock) -> None:
+        # Arrange
+        config = {"db_sslmode": "invalid_sslmode"}
+        charm_config = CharmConfig(config, {}, mocked_secret_resolver)
+
+        # Act
+        actual = charm_config.error
+
+        # Assert
+        assert actual is not None
+        assert "db_sslmode='invalid_sslmode'" in actual
+        assert "verify-full" in actual
+        assert "log_level" not in actual
+
+    def test_error_when_log_level_is_invalid(self, mocked_secret_resolver: MagicMock) -> None:
+        # Arrange
+        config = {"log_level": "verbose"}
+        charm_config = CharmConfig(config, {}, mocked_secret_resolver)
+
+        # Act
+        actual = charm_config.error
+
+        # Assert
+        assert actual is not None
+        assert "log_level='verbose'" in actual
+        assert "CRITICAL" in actual
+        assert "db_sslmode" not in actual
+
+    def test_error_when_multiple_options_are_invalid(
+        self, mocked_secret_resolver: MagicMock
+    ) -> None:
+        # Arrange
+        config = {"db_sslmode": "invalid_sslmode", "log_level": "verbose"}
+        charm_config = CharmConfig(config, {}, mocked_secret_resolver)
+
+        # Act
+        actual = charm_config.error
+
+        # Assert
+        assert actual is not None
+        assert "db_sslmode='invalid_sslmode'" in actual
+        assert "log_level='verbose'" in actual
+
+    def test_error_is_cached(self, mocked_secret_resolver: MagicMock) -> None:
+        # Arrange
+        config = {"db_sslmode": "invalid_sslmode"}
+        charm_config = CharmConfig(config, {}, mocked_secret_resolver)
+
+        # Act
+        first, second = charm_config.error, charm_config.error
+
+        # Assert
+        assert first is second
+
+
+class TestConstrainedConfig:
+    def test_when_unknown_options_are_provided(self) -> None:
+        # Arrange
+        config: dict[str, Any] = {
+            "db_sslmode": "require",
+            "log_level": "ERROR",
+            "smtp_port": 25,
+            "dev": True,
+            "recaptcha": "secret:recaptcha",
+        }
+
+        # Act
+        actual = ConstrainedConfig(**config)
+
+        # Assert
+        assert actual.db_sslmode == "require"
+        assert actual.log_level == "ERROR"
+        assert not hasattr(actual, "smtp_port")
+
+    def test_when_no_options_are_provided(self) -> None:
+        # Act
+        actual = ConstrainedConfig()
+
+        # Assert
+        assert actual.db_sslmode == ""
+        assert actual.log_level == "INFO"
+
+    @pytest.mark.parametrize(
+        "db_sslmode",
+        ["", "disable", "allow", "prefer", "require", "verify-ca", "verify-full"],
+    )
+    def test_when_db_sslmode_is_valid(self, db_sslmode: DbSslMode) -> None:
+        # Act
+        actual = ConstrainedConfig(db_sslmode=db_sslmode)
+
+        # Assert
+        assert actual.db_sslmode == db_sslmode
+
+    @pytest.mark.parametrize("log_level", ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+    def test_when_log_level_is_valid(self, log_level: LogLevel) -> None:
+        # Act
+        actual = ConstrainedConfig(log_level=log_level)
+
+        # Assert
+        assert actual.log_level == log_level
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {"db_sslmode": "invalid_sslmode"},
+            {"db_sslmode": "VERIFY-FULL"},
+            {"log_level": "verbose"},
+            {"log_level": "info"},
+        ],
+        ids=["unknown_sslmode", "uppercased_sslmode", "unknown_log_level", "lowercased_log_level"],
+    )
+    def test_when_option_is_invalid(self, config: dict[str, Any]) -> None:
+        # Act & Assert
+        with pytest.raises(ValidationError):
+            ConstrainedConfig(**config)
 
 
 class TestDjangoSecretKey:

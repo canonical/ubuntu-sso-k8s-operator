@@ -13,7 +13,7 @@ from tenacity import (
     wait_exponential,
 )
 
-from src.constants import CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
+from constants import CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
 from tests.integration.util import (
     CA_APP,
     CA_CHARM,
@@ -135,6 +135,29 @@ def test_database_integration(juju: jubilant.Juju) -> None:
 def test_cache_integration(cache_integration_data: dict | None) -> None:
     assert cache_integration_data, "Cache integration data is empty."
     assert cache_integration_data["leader-host"]
+
+
+def test_invalid_charm_config(juju: jubilant.Juju) -> None:
+    try:
+        juju.config(UBUNTU_SSO_APP, {"log_level": "verbose"})
+
+        # An invalid configuration is rejected by the charm itself, so the unit is
+        # expected to block immediately without waiting for the workload.
+        juju.wait(
+            ready=is_blocked(UBUNTU_SSO_APP),
+            timeout=5 * 60,
+        )
+
+        status = juju.status()
+        message = status.apps[UBUNTU_SSO_APP].units[f"{UBUNTU_SSO_APP}/0"].workload_status.message
+        assert "Invalid configuration" in message
+        assert "log_level='verbose'" in message
+    finally:
+        juju.config(UBUNTU_SSO_APP, reset="log_level")
+        juju.wait(
+            ready=is_active(UBUNTU_SSO_APP),
+            timeout=5 * 60,
+        )
 
 
 def test_scale_up(juju: jubilant.Juju) -> None:

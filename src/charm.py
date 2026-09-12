@@ -67,7 +67,6 @@ from constants import (
     PEER_INTEGRATION_NAME,
     PUBLIC_INGRESS_INTEGRATION_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
-    VALID_DB_SSLMODES,
     WORKLOAD_CONTAINER,
 )
 from exceptions import (
@@ -91,7 +90,6 @@ from utils import (
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
-    db_sslmode_is_valid,
     migration_is_ready,
     peer_integration_exists,
     public_ingress_integration_exists,
@@ -343,14 +341,8 @@ class UbuntuSSOCharm(CharmBase):
             else:
                 event.add_status(WaitingStatus("Waiting for leader unit to run the migration"))
 
-        if not db_sslmode_is_valid(self):
-            db_sslmode = self.config.get("db_sslmode")
-            event.add_status(
-                BlockedStatus(
-                    f"Invalid 'db_sslmode' config: {db_sslmode!r}. "
-                    f"Must be one of {', '.join(sorted(VALID_DB_SSLMODES))}."
-                )
-            )
+        if error := self.charm_config.error:
+            event.add_status(BlockedStatus(f"Invalid configuration: {error}"))
 
         if can_connect and self._workload_service.is_down:
             event.add_status(
@@ -415,6 +407,10 @@ class UbuntuSSOCharm(CharmBase):
 
         if not database_resource_is_created(self):
             event.fail("Database resource is not created yet")
+            return
+
+        if error := self.charm_config.error:
+            event.fail(f"Invalid configuration: {error}")
             return
 
         try:
