@@ -5,8 +5,9 @@ import logging
 import secrets
 from collections import ChainMap
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import PurePath
-from typing import Any, ClassVar, MutableMapping, Protocol, TypeAlias
+from typing import Any, ClassVar, Literal, MutableMapping, Protocol, TypeAlias
 
 from charms.observability_libs.v0.kubernetes_compute_resources_patch import (
     adjust_resource_requirements,
@@ -15,6 +16,7 @@ from jinja2 import Template
 from lightkube.models.core_v1 import ResourceRequirements
 from ops import ConfigData, ConfigMeta, Container, Model, SecretNotFoundError
 from ops.pebble import PathError
+from pydantic import BaseModel, ValidationError
 from typing_extensions import Self
 
 from constants import CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
@@ -24,6 +26,11 @@ from secret import Secrets
 logger = logging.getLogger(__name__)
 
 ServiceConfigs: TypeAlias = MutableMapping[str, Any]
+
+DbSslMode: TypeAlias = Literal[
+    "", "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
+]
+LogLevel: TypeAlias = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
 class ServiceConfigSource(Protocol):
@@ -177,6 +184,17 @@ class JujuSecretResolver:
         return secret.get_content(refresh=True)
 
 
+class ConstrainedConfig(BaseModel):
+    """The charm configuration options restricted to a fixed set of valid values.
+
+    Declares the legal values of every configuration option whose values form a
+    closed set. Options that are not declared here are ignored.
+    """
+
+    db_sslmode: DbSslMode = ""
+    log_level: LogLevel = "INFO"
+
+
 class CharmConfig:
     """A class representing the data source of charm configurations.
 
@@ -193,6 +211,23 @@ class CharmConfig:
         self._config = config
         self._meta_config = meta_config
         self._secret_resolver = secret_resolver
+
+    @cached_property
+    def error(self) -> str | None:
+        """The charm configuration validation error, or None when it is valid.
+
+        Returns:
+            A message naming every offending option and its rejected value, or
+            None when the configuration satisfies the declared schema.
+        """
+        try:
+            ConstrainedConfig(**self._config)
+        except ValidationError as e:
+            return "; ".join(
+                f"{err['loc'][0]}={err['input']!r}: {err['msg']}" for err in e.errors()
+            )
+
+        return None
 
     def to_service_configs(self) -> ServiceConfigs:
         """Build a flat mapping of all charm config keys to their values.

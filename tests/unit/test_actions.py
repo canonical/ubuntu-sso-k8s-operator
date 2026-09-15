@@ -105,6 +105,34 @@ class TestRunMigrationAction:
 
         mocked_cli.assert_not_called()
 
+    @patch("charm.PebbleService.plan")
+    @patch("charm.CommandLine.migrate")
+    def test_when_charm_config_is_invalid(
+        self,
+        mocked_cli: MagicMock,
+        mocked_plan: MagicMock,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+    ) -> None:
+        # Arrange
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration],
+            config={"log_level": "verbose"},
+            leader=True,
+        )
+
+        # Act
+        with pytest.raises(testing.ActionFailed, match="Invalid configuration") as excinfo:
+            ctx.run(ctx.on.action(name="run-migration"), state_in)
+
+        # Assert
+        assert "log_level='verbose'" in excinfo.value.message
+        mocked_plan.assert_not_called()
+        mocked_cli.assert_not_called()
+
     @patch("charm.PebbleService.plan", side_effect=PebbleServiceError("pebble error"))
     @patch("charm.CommandLine.migrate")
     def test_when_planning_failed(

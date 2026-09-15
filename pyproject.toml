@@ -135,5 +135,15 @@ disallow_untyped_defs = true
 
 # Ignore libraries that do not have type hint nor stubs
 [[tool.mypy.overrides]]
-module = ["ops.*", "pytest.*", "urllib3.*", "jinja2.*", "lightkube.*", "pytest_mock.*", "charms.*"]
+module = [
+    "ops.*",
+    "pytest.*",
+    "urllib3.*",
+    "jinja2.*",
+    "lightkube.*",
+    "pytest_mock.*",
+    "charms.*",
+    "github.*",
+    "openrouter.*",
+]
 ignore_missing_imports = true
