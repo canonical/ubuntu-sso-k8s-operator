@@ -39,14 +39,14 @@ Deploy dependency charms:
 
 ```shell
 juju deploy postgresql-k8s --channel 14/stable --trust
-juju deploy redis-k8s --channel edge --trust
+juju deploy valkey --channel 9/edge --trust
 ```
 
 Integrate Ubuntu SSO charm with its required integrations:
 
 ```shell
 juju integrate ubuntu-sso postgresql-k8s
-juju integrate ubuntu-sso redis-k8s
+juju integrate ubuntu-sso valkey
 ```
 
 ### Configurations and secrets
@@ -97,7 +97,7 @@ Ubuntu SSO charm requires an integration with
 ### Cache
 
 Ubuntu SSO charm requires an integration with
-[redis-k8s-operator](https://github.com/canonical/redis-k8s-operator).
+[valkey-operator](https://github.com/canonical/valkey-operator).
 
 ### Public Ingress
 

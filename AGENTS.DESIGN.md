@@ -99,7 +99,7 @@ classDiagram
         +database_requirer: DatabaseRequires
         +public_ingress_requirer: IngressPerAppRequirer
         +internal_ingress_requirer: IngressPerAppRequirer
-        +cache_requirer: RedisRequires
+        +cache_requirer: ResourceRequirerEventHandler[ValkeyResponseModel]
     }
 
     class EnvVarConvertible {
@@ -127,7 +127,7 @@ classDiagram
     UbuntuSSOCharm --> DatabaseConfig
     UbuntuSSOCharm --> PublicIngressIntegration
     UbuntuSSOCharm --> InternalIngressIntegration
-    UbuntuSSOCharm --> CacheIntegration
+    UbuntuSSOCharm --> CacheConfig
 
     CharmConfig --> SecretResolver
     CharmConfig ..|> ServiceConfigSource
@@ -137,13 +137,14 @@ classDiagram
     PublicIngressIntegration ..|> ServiceConfigSource
     PublicIngressIntegration ..|> EnvVarConvertible
     InternalIngressIntegration ..|> ServiceConfigSource
-    CacheIntegration ..|> ServiceConfigSource
+    CacheConfig ..|> ServiceConfigSource
     DjangoSecretKey ..|> ServiceConfigSource
 
     ConfigFile ..|> ContainerFile
     GoogleSAMLCert ..|> ContainerFile
     GoogleSAMLKey ..|> ContainerFile
     DatabaseCACert ..|> ContainerFile
+    CacheCACert ..|> ContainerFile
 
     PebbleService --> EnvVarConvertible
     PebbleService --> ContainerFile
