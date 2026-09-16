@@ -8,11 +8,11 @@ resource "juju_offer" "postgresql" {
   model_uuid       = juju_model.core.uuid
 }
 
-# Offer the Redis cache endpoint
-resource "juju_offer" "redis" {
-  name             = "redis"
-  application_name = juju_application.redis.name
-  endpoints        = ["redis"]
+# Offer the Valkey cache endpoint
+resource "juju_offer" "valkey" {
+  name             = "valkey"
+  application_name = juju_application.valkey.name
+  endpoints        = ["valkey-client"]
   model_uuid       = juju_model.core.uuid
 }
 
@@ -41,7 +41,7 @@ resource "juju_integration" "sso_database" {
   }
 }
 
-# Integrate SSO cache requires endpoint with Redis offer
+# Integrate SSO cache requires endpoint with Valkey offer
 resource "juju_integration" "sso_cache" {
   model_uuid = juju_model.sso.uuid
 
@@ -51,7 +51,7 @@ resource "juju_integration" "sso_cache" {
   }
 
   application {
-    offer_url = juju_offer.redis.url
+    offer_url = juju_offer.valkey.url
   }
 }
 

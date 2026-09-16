@@ -20,12 +20,12 @@ variable "postgresql" {
   default = {}
 }
 
-variable "redis" {
-  description = "The configurations of the Redis application."
+variable "valkey" {
+  description = "The configurations of the Valkey application."
   type = object({
     units   = optional(number, 1)
-    channel = optional(string, "latest/stable")
-    base    = optional(string, "ubuntu@22.04")
+    channel = optional(string, "9/edge")
+    base    = optional(string, "ubuntu@26.04")
     config  = optional(map(string), {})
   })
   default = {}

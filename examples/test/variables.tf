@@ -13,12 +13,12 @@ variable "ubuntu_sso" {
   default = {}
 }
 
-variable "redis" {
-  description = "The configurations of the Redis application."
+variable "valkey" {
+  description = "The configurations of the Valkey application."
   type = object({
     units   = optional(number, 1)
-    channel = optional(string, "latest/edge")
-    base    = optional(string, "ubuntu@22.04")
+    channel = optional(string, "9/edge")
+    base    = optional(string, "ubuntu@26.04")
     config  = optional(map(string), {})
   })
   default = {}
@@ -53,6 +53,7 @@ variable "haproxy_route_public_offer_url" {
 variable "logging_offer_url" {
   description = "Juju offer URL for the Loki logging endpoint."
   type        = string
+  default     = null
 }
 
 variable "constraints" {

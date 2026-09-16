@@ -1,12 +1,16 @@
 # Ubuntu SSO Terraform Tutorial
 
-This example demonstrates how to deploy the `ubuntu-sso` charm alongside its dependencies using Terraform and the Juju provider.
+This example demonstrates how to deploy the `ubuntu-sso` charm alongside its
+dependencies using Terraform and the Juju provider.
 
-To show cross-model capabilities, the setup splits the deployment into two Juju models:
-- `core`: houses the shared dependencies (PostgreSQL and Redis).
+To show cross-model capabilities, the setup splits the deployment into two
+Juju models:
+
+- `core`: houses the shared dependencies (PostgreSQL and Valkey).
 - `sso`: houses the Ubuntu SSO charm.
 
-The SSO application integrates with dependencies in the `core` model via cross-model relations (`juju_offer` and `juju_integration`).
+The SSO application integrates with dependencies in the `core` model via
+cross-model relations (`juju_offer` and `juju_integration`).
 
 ## Prerequisites
 
@@ -17,16 +21,19 @@ The SSO application integrates with dependencies in the `core` model via cross-m
 ## Usage
 
 1. Initialize Terraform:
+
    ```bash
    terraform init
    ```
 
 2. Plan and deploy the environment:
+
    ```bash
    terraform apply
    ```
 
 3. Confirm the Juju offers and applications are running:
+
    ```bash
    juju status -m core
    juju status -m sso

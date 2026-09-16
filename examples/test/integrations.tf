@@ -16,7 +16,8 @@ data "juju_offer" "haproxy_route_internal" {
 
 # Loki logging offer
 data "juju_offer" "logging" {
-  url = var.logging_offer_url
+  count = var.logging_offer_url != null && var.logging_offer_url != "" ? 1 : 0
+  url   = var.logging_offer_url
 }
 
 # Integrate Ingress Configurator with HAProxy route (public)
@@ -63,7 +64,7 @@ resource "juju_integration" "sso_database" {
   }
 }
 
-# Integrate SSO cache requires endpoint with Redis offer
+# Integrate SSO cache requires endpoint with Valkey application
 resource "juju_integration" "sso_cache" {
   model_uuid = data.juju_model.sso.uuid
 
@@ -73,8 +74,8 @@ resource "juju_integration" "sso_cache" {
   }
 
   application {
-    name     = juju_application.redis.name
-    endpoint = "redis"
+    name     = juju_application.valkey.name
+    endpoint = "valkey-client"
   }
 }
 
@@ -109,6 +110,7 @@ resource "juju_integration" "sso_internal_ingress" {
 
 # Integrate SSO logging requires endpoint with Loki logging offer
 resource "juju_integration" "sso_logging" {
+  count      = var.logging_offer_url != null && var.logging_offer_url != "" ? 1 : 0
   model_uuid = data.juju_model.sso.uuid
 
   application {
@@ -117,6 +119,6 @@ resource "juju_integration" "sso_logging" {
   }
 
   application {
-    offer_url = data.juju_offer.logging.url
+    offer_url = data.juju_offer.logging[0].url
   }
 }

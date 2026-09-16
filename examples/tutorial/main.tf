@@ -44,19 +44,19 @@ module "postgresql" {
   constraints = var.constraints
 }
 
-# Deploy Redis in the dependencies model (using plain application since no official module exists)
-resource "juju_application" "redis" {
-  name       = "redis-k8s"
+# Deploy Valkey in the dependencies model (using plain application since no official module exists)
+resource "juju_application" "valkey" {
+  name       = "valkey"
   model_uuid = juju_model.core.uuid
 
   charm {
-    name    = "redis-k8s"
-    channel = var.redis.channel
-    base    = var.redis.base
+    name    = "valkey"
+    channel = var.valkey.channel
+    base    = var.valkey.base
   }
 
-  units      = var.redis.units
-  config     = var.redis.config
+  units      = var.valkey.units
+  config     = var.valkey.config
   depends_on = [juju_model.core]
 }
 

@@ -3,19 +3,20 @@ data "juju_model" "sso" {
   uuid = var.model_uuid
 }
 
-# Deploy Redis in the dependencies model (using plain application since no official module exists)
-resource "juju_application" "redis" {
-  name       = "redis-k8s"
+# Deploy Valkey in the dependencies model (using plain application since no official module exists)
+resource "juju_application" "valkey" {
+  name       = "valkey"
   model_uuid = data.juju_model.sso.uuid
 
   charm {
-    name    = "redis-k8s"
-    channel = var.redis.channel
-    base    = var.redis.base
+    name    = "valkey"
+    channel = var.valkey.channel
+    base    = var.valkey.base
   }
-
-  units  = var.redis.units
-  config = var.redis.config
+  trust = true
+  
+  units  = var.valkey.units
+  config = var.valkey.config
 }
 
 # Deploy ingress configurator for the public ingress
@@ -98,4 +99,3 @@ module "ubuntu_sso" {
 
   registry_credentials = var.registry_credentials
 }
-
