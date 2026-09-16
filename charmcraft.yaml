@@ -45,7 +45,7 @@ requires:
     limit: 1
     optional: true
   cache:
-    interface: redis
+    interface: valkey_client
     limit: 1
     optional: false
   logging:

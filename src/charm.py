@@ -16,21 +16,28 @@ from charms.loki_k8s.v1.loki_push_api import LogForwarder
 from charms.observability_libs.v0.kubernetes_compute_resources_patch import (
     KubernetesComputeResourcesPatch,
 )
-from charms.redis_k8s.v0.redis import (
-    RedisRelationCharmEvents,
-    RedisRelationUpdatedEvent,
-    RedisRequires,
-)
 from charms.traefik_k8s.v2.ingress import (
     IngressPerAppReadyEvent,
     IngressPerAppRequirer,
     IngressPerAppRevokedEvent,
+)
+from dpcharmlibs.interfaces import (
+    RequirerCommonModel,
+    ResourceRequirerEvent,
+    ResourceRequirerEventHandler,
+    ValkeyResponseModel,
+)
+from dpcharmlibs.interfaces.errors import (
+    DataInterfacesError,
+    SecretError,
+    SecretsUnavailableError,
 )
 from ops import (
     CollectStatusEvent,
     ConfigChangedEvent,
     EventBase,
     LeaderElectedEvent,
+    ModelError,
     PebbleReadyEvent,
     StartEvent,
     UpdateStatusEvent,
@@ -45,9 +52,11 @@ from ops.charm import (
 from ops.main import main
 from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.pebble import Layer
+from pydantic import ValidationError
 
 from cli import CommandLine
 from configs import (
+    CacheCACert,
     CharmConfig,
     ConfigFile,
     ContainerFile,
@@ -76,7 +85,7 @@ from exceptions import (
     UnverifiedAccountFoundError,
 )
 from integrations import (
-    CacheIntegration,
+    CacheConfig,
     DatabaseConfig,
     InternalIngressIntegration,
     PeerData,
@@ -87,6 +96,7 @@ from utils import (
     EVENT_DEFER_CONDITIONS,
     NOOP_CONDITIONS,
     cache_integration_exists,
+    cache_resource_is_created,
     container_connectivity,
     database_integration_exists,
     database_resource_is_created,
@@ -103,8 +113,6 @@ HookEventType = TypeVar("HookEventType", bound=EventBase)
 
 
 class UbuntuSSOCharm(CharmBase):
-    on = RedisRelationCharmEvents()
-
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
 
@@ -188,9 +196,42 @@ class UbuntuSSOCharm(CharmBase):
         )
 
         # Cache integration
-        self.cache_requirer = RedisRequires(self, relation_name=CACHE_INTEGRATION_NAME)
-        self.cache_integration = CacheIntegration(self.cache_requirer)
-        self.framework.observe(self.on.redis_relation_updated, self._on_redis_relation_updated)
+        # Ubuntu SSO uses the cache integration for sessions, rate limiting, and general caching
+        # across the whole keyspace, so it requires wildcard resource access ("*").
+        self.cache_requirer = ResourceRequirerEventHandler(
+            self,
+            relation_name=CACHE_INTEGRATION_NAME,
+            requests=[RequirerCommonModel(resource="*")],
+            response_model=ValkeyResponseModel,
+        )
+        self.framework.observe(
+            self.cache_requirer.on.resource_created,
+            self._on_cache_relation_updated,
+        )
+        self.framework.observe(
+            self.cache_requirer.on.endpoints_changed,
+            self._on_cache_relation_updated,
+        )
+        self.framework.observe(
+            self.cache_requirer.on.read_only_endpoints_changed,
+            self._on_cache_relation_updated,
+        )
+        self.framework.observe(
+            self.cache_requirer.on.authentication_updated,
+            self._on_cache_relation_updated,
+        )
+        self.framework.observe(
+            self.cache_requirer.on.status_raised,
+            self._on_cache_relation_updated,
+        )
+        self.framework.observe(
+            self.cache_requirer.on.status_resolved,
+            self._on_cache_relation_updated,
+        )
+        self.framework.observe(
+            self.on[CACHE_INTEGRATION_NAME].relation_broken,
+            self._on_cache_relation_broken,
+        )
 
         # Logging integration
         self._log_forwarder = LogForwarder(self, relation_name=LOGGING_INTEGRATION_NAME)
@@ -246,6 +287,7 @@ class UbuntuSSOCharm(CharmBase):
     @property
     def config_files(self) -> Iterable[ContainerFile]:
         database_config = DatabaseConfig.load(self.database_requirer)
+        cache_config = CacheConfig.load(self.cache_requirer)
         return [
             ConfigFile.from_sources(
                 self.charm_config,
@@ -253,9 +295,10 @@ class UbuntuSSOCharm(CharmBase):
                 self.django_secret,
                 self.public_ingress_integration,
                 self.internal_ingress_integration,
-                self.cache_integration,
+                cache_config,
             ),
             DatabaseCACert.from_sources(database_config),
+            CacheCACert.from_sources(cache_config),
             GoogleSAMLCert.from_sources(self.charm_config),
             GoogleSAMLKey.from_sources(self.charm_config),
         ]
@@ -311,7 +354,10 @@ class UbuntuSSOCharm(CharmBase):
     def _on_internal_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
         self._holistic_handler(event)
 
-    def _on_redis_relation_updated(self, event: RedisRelationUpdatedEvent) -> None:
+    def _on_cache_relation_updated(self, event: ResourceRequirerEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_cache_relation_broken(self, event: RelationBrokenEvent) -> None:
         self._holistic_handler(event)
 
     def _on_collect_status(self, event: CollectStatusEvent) -> None:  # noqa: C901
@@ -331,6 +377,28 @@ class UbuntuSSOCharm(CharmBase):
 
         if not database_resource_is_created(self):
             event.add_status(WaitingStatus("Waiting for database creation"))
+
+        if cache_integration_exists(self):
+            if not cache_resource_is_created(self):
+                event.add_status(WaitingStatus("Waiting for cache creation"))
+
+            for rel in self.cache_requirer.relations:
+                try:
+                    statuses = self.cache_requirer.get_statuses(rel.id)
+                except (
+                    DataInterfacesError,
+                    ValidationError,
+                    SecretError,
+                    SecretsUnavailableError,
+                    ModelError,
+                ) as err:
+                    logger.debug("Failed to get cache status for relation %s: %s", rel.id, err)
+                    continue
+                for rel_status in statuses.values():
+                    if rel_status.is_fatal:
+                        event.add_status(BlockedStatus(f"Cache error: {rel_status.message}"))
+                    elif rel_status.is_transitory:
+                        event.add_status(WaitingStatus(f"Cache: {rel_status.message}"))
 
         if not secrets_is_ready(self):
             event.add_status(WaitingStatus("Waiting for secrets creation"))
