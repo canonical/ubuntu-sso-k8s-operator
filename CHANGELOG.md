@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.2...v1.1.3) (2026-09-16)
+
+
+### Bug Fixes
+
+* add charm config validation ([801a2b0](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/801a2b0791d2d88f82f8ff881aa18bdfcd3aa99a))
+
 ## [1.1.2](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.1...v1.1.2) (2026-09-04)
 
 
