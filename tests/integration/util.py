@@ -21,7 +21,7 @@ from tenacity import (
 METADATA = yaml.safe_load(Path("./charmcraft.yaml").read_text())
 OCI_IMAGE = METADATA["resources"]["oci-image"]["upstream-source"]
 CACHE_APP = "cache"
-CACHE_CHARM = "redis-k8s"
+CACHE_CHARM = "valkey"
 DB_APP = "postgresql"
 DB_CHARM = "postgresql-k8s"
 UBUNTU_SSO_APP = "ubuntu-sso"

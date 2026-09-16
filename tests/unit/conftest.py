@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 from unittest.mock import MagicMock, PropertyMock, create_autospec
 
 import pytest
@@ -116,13 +117,35 @@ def internal_ingress_integration() -> testing.Relation:
 
 
 @pytest.fixture
-def cache_integration() -> testing.Relation:
+def cache_secret() -> testing.Secret:
+    return testing.Secret(
+        {"username": "sso_user", "password": "sso_password"},
+    )
+
+
+@pytest.fixture
+def cache_integration(cache_secret: testing.Secret) -> testing.Relation:
+    req_id = "req1"
     return testing.Relation(
         endpoint="cache",
-        interface="redis",
-        remote_app_name="redis-k8s",
+        interface="valkey_client",
+        remote_app_name="valkey",
         remote_app_data={
-            "leader-host": "redis-k8s-0.redis-k8s-endpoints.testing.svc.cluster.local"
+            "version": "v1",
+            "requests": json.dumps([
+                {
+                    "request-id": req_id,
+                    "resource": "*",
+                    "endpoints": "valkey-0.valkey-endpoints.testing.svc.cluster.local:6379",
+                    "secret-user": cache_secret.id,
+                }
+            ]),
+            "data": json.dumps({
+                req_id: {
+                    "resource": "*",
+                    "request-id": req_id,
+                }
+            }),
         },
     )
 
