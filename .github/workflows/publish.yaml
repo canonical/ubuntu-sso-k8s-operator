@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       track: ${{ steps.check_step.outputs.track }}
       channel: ${{ steps.export.outputs.channel }}
@@ -119,7 +119,7 @@ jobs:
 
   publish-charm:
     name: Publish Charm
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs:
       - build
       - check
