@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.3...v1.2.0) (2026-09-21)
+
+
+### Features
+
+* **charm:** replace redis relation with valkey_client relation ([4923059](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/492305912f78d446d29c2be1e1623071b596c862))
+* migrate cache integration from redis to valkey ([2657180](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/2657180fe3037d58d622f3640447e8b21bf40efb))
+
+
+### Bug Fixes
+
+* **deps:** update dependency dpcharmlibs-interfaces to v1.2.1 ([b7a8f15](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/b7a8f15556b06b8f8ec5836ab9432354bef59f67))
+* **deps:** update dependency dpcharmlibs-interfaces to v1.2.1 ([261863b](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/261863b4cf9f2950c65fea080112c22e1e1c17e1))
+
 ## [1.1.3](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.2...v1.1.3) (2026-09-16)
 
 
