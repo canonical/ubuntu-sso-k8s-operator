@@ -2,14 +2,16 @@
 # See LICENSE file for licensing details.
 
 from unittest.mock import MagicMock, create_autospec
+from urllib.parse import unquote, urlsplit
 
 import pytest
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
-from charms.redis_k8s.v0.redis import RedisRequires
+from dpcharmlibs.interfaces import ResourceRequirerEventHandler, ValkeyResponseModel
+from dpcharmlibs.interfaces.errors import DataInterfacesError
 
 from constants import UBUNTU_SSO_SERVER_HTTP_PORT
 from integrations import (
-    CacheIntegration,
+    CacheConfig,
     DatabaseConfig,
     InternalIngressIntegration,
     PeerData,
@@ -356,33 +358,164 @@ class TestInternalIngressIntegration:
         }
 
 
-class TestCacheIntegration:
+class TestCacheConfig:
+    def test_url_defaults(self) -> None:
+        assert CacheConfig().url == ""
+
+    def test_url_without_credentials(self) -> None:
+        config = CacheConfig(host="valkey-0", port="6379")
+        assert config.url == "redis://valkey-0:6379"
+
+    def test_url_with_credentials(self) -> None:
+        config = CacheConfig(
+            host="valkey-0",
+            port="6379",
+            username="sso_user",
+            password="sso_password",
+        )
+        assert config.url == "redis://sso_user:sso_password@valkey-0:6379"
+
+    def test_url_with_special_characters_in_credentials(self) -> None:
+        config = CacheConfig(
+            host="valkey-0",
+            port="6379",
+            username="sso user",
+            password="p@ss:word with spaces",
+        )
+        assert config.url == "redis://sso%20user:p%40ss%3Aword%20with%20spaces@valkey-0:6379"
+        parsed = urlsplit(config.url)
+        assert unquote(parsed.username or "") == "sso user"
+        assert unquote(parsed.password or "") == "p@ss:word with spaces"
+
+    def test_url_with_tls_enabled(self) -> None:
+        config = CacheConfig(
+            host="valkey-0",
+            port="6379",
+            username="sso_user",
+            password="sso_password",
+            tls_enabled=True,
+        )
+        assert config.url == "rediss://sso_user:sso_password@valkey-0:6379"
+
+    def test_to_service_configs(self) -> None:
+        config = CacheConfig(
+            host="valkey-0",
+            port="6379",
+            username="sso_user",
+            password="sso_password",
+        )
+        assert config.to_service_configs() == {
+            "cache_location": "redis://sso_user:sso_password@valkey-0:6379",
+            "cache_tls_enabled": False,
+            "cache_tls_ca": "",
+            "cache_ca_cert_path": "/etc/valkey/ca.pem",
+        }
+
     @pytest.fixture
     def mocked_requirer(self) -> MagicMock:
-        return create_autospec(RedisRequires)
+        requirer = create_autospec(ResourceRequirerEventHandler)
+        requirer.interface = MagicMock()
+        return requirer
 
-    @pytest.fixture
-    def cache_integration(self, mocked_requirer: MagicMock) -> CacheIntegration:
-        return CacheIntegration(mocked_requirer)
+    def test_load_without_relation(self, mocked_requirer: MagicMock) -> None:
+        mocked_requirer.relations = []
 
-    def test_to_service_configs_with_redis_url(
-        self,
-        mocked_requirer: MagicMock,
-        cache_integration: CacheIntegration,
-    ) -> None:
-        mocked_requirer.url = "redis://10.0.0.10:6379"
-
-        assert cache_integration.to_service_configs() == {
-            "cache_location": "redis://10.0.0.10:6379",
+        config = CacheConfig.load(mocked_requirer)
+        assert config == CacheConfig()
+        assert config.to_service_configs() == {
+            "cache_location": "",
+            "cache_tls_enabled": False,
+            "cache_tls_ca": "",
+            "cache_ca_cert_path": "/etc/valkey/ca.pem",
         }
 
-    def test_to_service_configs_without_redis_url(
-        self,
-        mocked_requirer: MagicMock,
-        cache_integration: CacheIntegration,
-    ) -> None:
-        mocked_requirer.url = ""
+    def test_load_with_relation(self, mocked_requirer: MagicMock) -> None:
+        mocked_relation = MagicMock(id=1, app=MagicMock())
+        mocked_requirer.relations = [mocked_relation]
+        mock_model = MagicMock()
+        mock_model.requests = [
+            ValkeyResponseModel(
+                endpoints="10.0.0.10:6379",
+                username="sso_user",
+                password="sso_password",
+            )
+        ]
+        mocked_requirer.interface.build_model.return_value = mock_model
 
-        assert cache_integration.to_service_configs() == {
-            "cache_location": "redis://127.0.0.1:6379",
+        config = CacheConfig.load(mocked_requirer)
+        assert config == CacheConfig(
+            host="10.0.0.10",
+            port="6379",
+            username="sso_user",
+            password="sso_password",
+            tls_enabled=None,
+            tls_ca="",
+        )
+        assert config.to_service_configs() == {
+            "cache_location": "redis://sso_user:sso_password@10.0.0.10:6379",
+            "cache_tls_enabled": False,
+            "cache_tls_ca": "",
+            "cache_ca_cert_path": "/etc/valkey/ca.pem",
         }
+
+    def test_load_with_tls(self, mocked_requirer: MagicMock) -> None:
+        mocked_relation = MagicMock(id=1, app=MagicMock())
+        mocked_requirer.relations = [mocked_relation]
+        mock_model = MagicMock()
+        mock_model.requests = [
+            ValkeyResponseModel(
+                endpoints="10.0.0.10:6379",
+                username="sso_user",
+                password="sso_password",
+                tls=True,
+                tls_ca="ca-cert",
+            )
+        ]
+        mocked_requirer.interface.build_model.return_value = mock_model
+
+        config = CacheConfig.load(mocked_requirer)
+        assert config == CacheConfig(
+            host="10.0.0.10",
+            port="6379",
+            username="sso_user",
+            password="sso_password",
+            tls_enabled=True,
+            tls_ca="ca-cert",
+        )
+        assert config.to_service_configs() == {
+            "cache_location": "rediss://sso_user:sso_password@10.0.0.10:6379",
+            "cache_tls_enabled": True,
+            "cache_tls_ca": "ca-cert",
+            "cache_ca_cert_path": "/etc/valkey/ca.pem",
+        }
+
+    def test_load_when_build_model_fails(
+        self, mocked_requirer: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mocked_relation = MagicMock(id=1, app=MagicMock())
+        mocked_requirer.relations = [mocked_relation]
+        mocked_requirer.interface.build_model.side_effect = DataInterfacesError("Invalid databag")
+
+        config = CacheConfig.load(mocked_requirer)
+        assert config == CacheConfig()
+        assert "Failed to load cache configuration" in caplog.text
+
+    def test_load_when_no_requests(self, mocked_requirer: MagicMock) -> None:
+        mocked_relation = MagicMock(id=1, app=MagicMock())
+        mocked_requirer.relations = [mocked_relation]
+        mock_model = MagicMock()
+        mock_model.requests = []
+        mocked_requirer.interface.build_model.return_value = mock_model
+
+        config = CacheConfig.load(mocked_requirer)
+        assert config == CacheConfig()
+
+    def test_load_when_no_endpoints(self, mocked_requirer: MagicMock) -> None:
+        mocked_relation = MagicMock(id=1, app=MagicMock())
+        mocked_requirer.relations = [mocked_relation]
+        mock_model = MagicMock()
+        mock_model.requests = [ValkeyResponseModel(endpoints="")]
+        mocked_requirer.interface.build_model.return_value = mock_model
+
+        config = CacheConfig.load(mocked_requirer)
+        assert config == CacheConfig()

@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 import logging
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from tenacity import (
     wait_exponential,
 )
 
-from constants import CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
+from constants import CACHE_CA_CERT_PATH, CONFIG_FILE_PATH, DATABASE_CA_CERT_PATH
 from tests.integration.util import (
     CA_APP,
     CA_CHARM,
@@ -58,7 +59,7 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     juju.deploy(
         charm=CACHE_CHARM,
         app=CACHE_APP,
-        channel="latest/edge",
+        channel="9/edge",
         trust=True,
     )
 
@@ -84,14 +85,15 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     )
 
     juju.integrate(f"{DB_APP}:certificates", f"{CA_APP}:certificates")
+    juju.integrate(f"{CACHE_APP}:client-certificates", f"{CA_APP}:certificates")
     juju.wait(
-        ready=all_active(DB_APP, CA_APP),
-        error=any_error(DB_APP, CA_APP),
+        ready=all_active(DB_APP, CACHE_APP, CA_APP),
+        error=any_error(DB_APP, CACHE_APP, CA_APP),
         timeout=5 * 60,
     )
 
     juju.integrate(UBUNTU_SSO_APP, f"{DB_APP}:database")
-    juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:redis")
+    juju.integrate(UBUNTU_SSO_APP, f"{CACHE_APP}:valkey-client")
     juju.integrate(
         f"{UBUNTU_SSO_APP}:public-ingress", f"{PUBLIC_INGRESS_CONFIGURATOR_APP}:ingress"
     )
@@ -132,9 +134,22 @@ def test_database_integration(juju: jubilant.Juju) -> None:
     assert str(DATABASE_CA_CERT_PATH) in settings_content
 
 
-def test_cache_integration(cache_integration_data: dict | None) -> None:
+def test_cache_integration(juju: jubilant.Juju, cache_integration_data: dict | None) -> None:
     assert cache_integration_data, "Cache integration data is empty."
-    assert cache_integration_data["leader-host"]
+    assert cache_integration_data.get("version") == "v1"
+    requests_data = json.loads(cache_integration_data.get("requests", "[]"))
+    assert requests_data, "Cache integration requests list is empty."
+    endpoints = requests_data[0].get("endpoints")
+    assert endpoints, "Endpoints not found in cache integration requests."
+
+    ca_content = read_container_file(juju, f"{UBUNTU_SSO_APP}/0", str(CACHE_CA_CERT_PATH))
+    assert ca_content.strip()
+
+    settings_content = read_container_file(juju, f"{UBUNTU_SSO_APP}/0", str(CONFIG_FILE_PATH))
+    assert "rediss://" in settings_content
+    assert endpoints in settings_content
+    assert "'ssl_cert_reqs': 'required'" in settings_content
+    assert str(CACHE_CA_CERT_PATH) in settings_content
 
 
 def test_invalid_charm_config(juju: jubilant.Juju) -> None:

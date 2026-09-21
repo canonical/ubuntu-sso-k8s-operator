@@ -11,6 +11,7 @@ from ops.pebble import PathError
 from pydantic import ValidationError
 
 from configs import (
+    CacheCACert,
     CharmConfig,
     ConfigFile,
     ConstrainedConfig,
@@ -20,7 +21,7 @@ from configs import (
     JujuSecretResolver,
     LogLevel,
 )
-from constants import DATABASE_CA_CERT_PATH
+from constants import CACHE_CA_CERT_PATH, DATABASE_CA_CERT_PATH
 
 
 class TestJujuSecretResolver:
@@ -409,6 +410,57 @@ class TestDatabaseCACert:
         assert ca_cert.content == ""
 
 
+class TestCacheCACert:
+    def test_from_sources_with_ca_cert_and_tls_enabled(self) -> None:
+        source = MagicMock()
+        source.to_service_configs.return_value = {
+            "cache_tls_enabled": True,
+            "cache_tls_ca": "valkey-ca-cert-content",
+        }
+
+        ca_cert = CacheCACert.from_sources(source)
+
+        assert ca_cert.file_path == CACHE_CA_CERT_PATH
+        assert ca_cert.content == "valkey-ca-cert-content"
+
+    def test_from_sources_with_ca_cert_but_tls_disabled(self) -> None:
+        source = MagicMock()
+        source.to_service_configs.return_value = {
+            "cache_tls_enabled": False,
+            "cache_tls_ca": "valkey-ca-cert-content",
+        }
+
+        ca_cert = CacheCACert.from_sources(source)
+
+        assert ca_cert.file_path == CACHE_CA_CERT_PATH
+        assert ca_cert.content == ""
+
+    def test_from_sources_without_ca_cert(self) -> None:
+        source = MagicMock()
+        source.to_service_configs.return_value = {}
+
+        ca_cert = CacheCACert.from_sources(source)
+
+        assert ca_cert.file_path == CACHE_CA_CERT_PATH
+        assert ca_cert.content == ""
+
+    def test_from_workload_container(self) -> None:
+        mock_container = MagicMock()
+        mock_container.pull.return_value.__enter__.return_value.read.return_value = "cert-data"
+
+        ca_cert = CacheCACert.from_workload_container(mock_container)
+
+        assert ca_cert.content == "cert-data"
+
+    def test_from_workload_container_path_error(self) -> None:
+        mock_container = MagicMock()
+        mock_container.pull.side_effect = PathError("not found", "error")
+
+        ca_cert = CacheCACert.from_workload_container(mock_container)
+
+        assert ca_cert.content == ""
+
+
 class TestConfigFile:
     @pytest.fixture
     def base_service_configs(self) -> dict[str, Any]:
@@ -418,6 +470,9 @@ class TestConfigFile:
             "admin_hostnames": [],
             "secret_key": "secret",
             "cache_location": "redis://127.0.0.1:6379",
+            "cache_tls_enabled": False,
+            "cache_tls_ca": "",
+            "cache_ca_cert_path": "/etc/valkey/ca.pem",
             "recaptcha": {},
             "http_captcha_proxy": "",
             "https_captcha_proxy": "",
@@ -600,3 +655,30 @@ class TestConfigFile:
             in config_file.content
         )
         assert "sslrootcert" not in config_file.content
+
+    def test_from_sources_with_cache_tls_enabled_and_ca(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["cache_tls_enabled"] = True
+        configs["cache_tls_ca"] = "ca-cert-content"
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert "'ssl_cert_reqs': 'required'" in config_file.content
+        assert "'ssl_ca_certs': '/etc/valkey/ca.pem'" in config_file.content
+
+    def test_from_sources_with_cache_tls_disabled(
+        self, base_service_configs: dict[str, Any]
+    ) -> None:
+        source = MagicMock()
+        configs = dict(base_service_configs)
+        configs["cache_tls_enabled"] = False
+        configs["cache_tls_ca"] = ""
+        source.to_service_configs.return_value = configs
+
+        config_file = ConfigFile.from_sources(source)
+
+        assert "CONNECTION_POOL_KWARGS" not in config_file.content

@@ -14,6 +14,7 @@ UBUNTU_SSO_SERVER_HTTP_PORT = 8000
 CONFIG_DIR_PATH = PurePath("/app/django_project/")
 CONFIG_FILE_PATH = CONFIG_DIR_PATH / "settings.py"
 DATABASE_CA_CERT_PATH = PurePath("/etc/postgresql/ca.pem")
+CACHE_CA_CERT_PATH = PurePath("/etc/valkey/ca.pem")
 
 # Integration constants
 PEER_INTEGRATION_NAME = "peer"

@@ -5,16 +5,27 @@ import json
 import logging
 from dataclasses import dataclass
 from typing import Any, KeysView, TypeAlias
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
-from charms.redis_k8s.v0.redis import RedisRequires
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
-from ops import Model
+from dpcharmlibs.interfaces import ResourceRequirerEventHandler, ValkeyResponseModel
+from dpcharmlibs.interfaces.errors import (
+    DataInterfacesError,
+    SecretError,
+    SecretsUnavailableError,
+)
+from ops import Model, ModelError
+from pydantic import ValidationError
 from typing_extensions import Self
 
 from configs import ServiceConfigs
-from constants import DATABASE_CA_CERT_PATH, PEER_INTEGRATION_NAME, UBUNTU_SSO_SERVER_HTTP_PORT
+from constants import (
+    CACHE_CA_CERT_PATH,
+    DATABASE_CA_CERT_PATH,
+    PEER_INTEGRATION_NAME,
+    UBUNTU_SSO_SERVER_HTTP_PORT,
+)
 from env_vars import EnvVars
 
 logger = logging.getLogger(__name__)
@@ -177,11 +188,77 @@ class InternalIngressIntegration:
         }
 
 
-class CacheIntegration:
-    def __init__(self, requirer: RedisRequires) -> None:
-        self.requirer = requirer
+@dataclass(frozen=True, slots=True)
+class CacheConfig:
+    """The data source from the cache integration."""
+
+    host: str = ""
+    port: str = ""
+    username: str = ""
+    password: str = ""
+    tls_enabled: bool | None = None
+    tls_ca: str = ""
 
     def to_service_configs(self) -> ServiceConfigs:
         return {
-            "cache_location": self.requirer.url or "redis://127.0.0.1:6379",
+            "cache_location": self.url,
+            "cache_tls_enabled": bool(self.tls_enabled),
+            "cache_tls_ca": self.tls_ca,
+            "cache_ca_cert_path": str(CACHE_CA_CERT_PATH),
         }
+
+    @property
+    def url(self) -> str:
+        if not self.host or not self.port:
+            return ""
+
+        scheme = "rediss" if self.tls_enabled else "redis"
+        auth = (
+            f"{quote(self.username, safe='')}:{quote(self.password, safe='')}@"
+            if self.username and self.password
+            else ""
+        )
+        return f"{scheme}://{auth}{self.host}:{self.port}"
+
+    @classmethod
+    def load(cls, requirer: ResourceRequirerEventHandler[ValkeyResponseModel]) -> Self:
+        if not (cache_relations := requirer.relations):
+            return cls()
+
+        relation = cache_relations[0]
+        try:
+            model = requirer.interface.build_model(relation.id, component=relation.app)
+        except (
+            DataInterfacesError,
+            ValidationError,
+            SecretError,
+            SecretsUnavailableError,
+            ModelError,
+        ) as err:
+            logger.warning("Failed to load cache configuration: %s", err)
+            return cls()
+
+        if not model.requests:
+            return cls()
+
+        response: ValkeyResponseModel = model.requests[0]
+        if not response.endpoints:
+            return cls()
+
+        endpoint, *_ = response.endpoints.partition(",")
+        host, _, port = endpoint.partition(":")
+        if not host or not port:
+            return cls()
+
+        tls_enabled = response.tls
+        if tls_enabled is None and response.tls_ca:
+            tls_enabled = True
+
+        return cls(
+            host=host,
+            port=port,
+            username=response.username or "",
+            password=response.password or "",
+            tls_enabled=tls_enabled,
+            tls_ca=response.tls_ca or "",
+        )

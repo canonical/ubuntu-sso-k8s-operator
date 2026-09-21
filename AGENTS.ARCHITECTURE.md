@@ -82,7 +82,7 @@ flowchart TD
         S1["CharmConfig\n(Juju configs & secrets)"]
         S2["DatabaseConfig\n(PostgreSQL databag)"]
         S3["IngressIntegrations\n(Public & Internal Ingress)"]
-        S4["CacheIntegration\n(Redis databag)"]
+        S4["CacheConfig\n(Valkey databag)"]
         S5["DjangoSecretKey\n(Juju secret)"]
     end
 

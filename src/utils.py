@@ -2,10 +2,17 @@
 # See LICENSE file for licensing details.
 
 import datetime
+import logging
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Callable, Optional, TypeVar
 
-from ops import CharmBase
+from dpcharmlibs.interfaces.errors import (
+    DataInterfacesError,
+    SecretError,
+    SecretsUnavailableError,
+)
+from ops import CharmBase, ModelError
+from pydantic import ValidationError
 
 from constants import (
     CACHE_INTEGRATION_NAME,
@@ -18,6 +25,8 @@ from constants import (
 
 if TYPE_CHECKING:
     from charm import UbuntuSSOCharm
+
+logger = logging.getLogger(__name__)
 
 CharmEventHandler = TypeVar("CharmEventHandler", bound=Callable[..., Any])
 CharmType = TypeVar("CharmType", bound=CharmBase)
@@ -65,6 +74,32 @@ def database_resource_is_created(charm: "UbuntuSSOCharm") -> bool:
     return charm.database_requirer.is_resource_created()
 
 
+def cache_resource_is_created(charm: "UbuntuSSOCharm") -> bool:
+    if not (relations := charm.cache_requirer.relations):
+        return False
+    for rel in relations:
+        try:
+            model = charm.cache_requirer.interface.build_model(rel.id, component=rel.app)
+            if not model.requests:
+                return False
+            if not all(
+                charm.cache_requirer.is_resource_created(rel.id, req.request_id, model)
+                for req in model.requests
+                if req.request_id
+            ):
+                return False
+        except (
+            DataInterfacesError,
+            ValidationError,
+            SecretError,
+            SecretsUnavailableError,
+            ModelError,
+        ) as err:
+            logger.debug("Cache resource not ready for relation %s: %s", rel.id, err)
+            return False
+    return True
+
+
 def migration_is_ready(charm: "UbuntuSSOCharm") -> bool:
     return not charm.migration_needed
 
@@ -77,6 +112,8 @@ NOOP_CONDITIONS: tuple[Condition, ...] = (
     peer_integration_exists,
     database_integration_exists,
     database_resource_is_created,
+    cache_integration_exists,
+    cache_resource_is_created,
     secrets_is_ready,
     charm_config_is_valid,
 )

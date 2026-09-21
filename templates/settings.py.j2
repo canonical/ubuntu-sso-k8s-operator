@@ -27,6 +27,15 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 {# --- CACHE -------------------------------------------------------------- #}
 CACHES['default']['LOCATION'] = ["{{ cache_location }}"]
+{%- if cache_tls_enabled and cache_tls_ca %}
+CACHES['default']['OPTIONS'] = {
+    'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+    'CONNECTION_POOL_KWARGS': {
+        'ssl_cert_reqs': 'required',
+        'ssl_ca_certs': '{{ cache_ca_cert_path }}',
+    }
+}
+{%- endif %}
 
 {# --- CAPTCHA ------------------------------------------------------------ #}
 CAPTCHA_PRIVATE_KEY = "{{ recaptcha.get('private-key', '') }}"

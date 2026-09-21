@@ -1,6 +1,7 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import json
 import logging
 from unittest.mock import MagicMock, PropertyMock, patch
 
@@ -8,7 +9,7 @@ import pytest
 from ops import testing
 
 from charm import UbuntuSSOCharm
-from configs import DatabaseCACert
+from configs import CacheCACert, ConfigFile, DatabaseCACert
 from constants import (
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
@@ -197,15 +198,20 @@ class TestInternalIngressRevokedEvent:
         mocked_charm_holistic_handler.assert_called_once()
 
 
-class TestRedisRelationUpdatedEvent:
+class TestCacheRelationUpdatedEvent:
     def test_when_relation_changed(
         self,
         mocked_charm_holistic_handler: MagicMock,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(containers={container}, relations=[cache_integration])
+        state_in = testing.State(
+            containers={container},
+            relations=[cache_integration],
+            secrets={cache_secret},
+        )
 
         ctx.run(ctx.on.relation_changed(cache_integration), state_in)
 
@@ -215,10 +221,15 @@ class TestRedisRelationUpdatedEvent:
         self,
         mocked_charm_holistic_handler: MagicMock,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
-        state_in = testing.State(containers={container}, relations=[cache_integration])
+        state_in = testing.State(
+            containers={container},
+            relations=[cache_integration],
+            secrets={cache_secret},
+        )
 
         ctx.run(ctx.on.relation_broken(cache_integration), state_in)
 
@@ -276,11 +287,41 @@ class TestHolisticHandler:
         assert len(state_out.deferred) == 0
         mocked_plan.assert_not_called()
 
+    def test_when_cache_integration_is_missing_does_not_plan(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                public_ingress_integration,
+                internal_ingress_integration,
+            ],
+            secrets={django_secret},
+            leader=True,
+        )
+
+        with patch("charm.PebbleService.plan") as mocked_plan:
+            state_out = ctx.run(ctx.on.config_changed(), state_in)
+
+        assert len(state_out.deferred) == 0
+        mocked_plan.assert_not_called()
+
     def test_when_event_defer_condition_not_met(
         self,
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         internal_ingress_integration: testing.Relation,
     ) -> None:
@@ -291,10 +332,11 @@ class TestHolisticHandler:
             relations=[
                 peer_integration,
                 database_integration,
+                cache_integration,
                 public_ingress_integration,
                 internal_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
         )
 
         with patch("charm.PebbleService.plan") as mocked_plan:
@@ -308,6 +350,8 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         internal_ingress_integration: testing.Relation,
     ) -> None:
@@ -318,10 +362,11 @@ class TestHolisticHandler:
             relations=[
                 peer_integration,
                 database_integration,
+                cache_integration,
                 public_ingress_integration,
                 internal_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
         )
 
         with (
@@ -347,6 +392,8 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         internal_ingress_integration: testing.Relation,
     ) -> None:
@@ -358,10 +405,11 @@ class TestHolisticHandler:
             relations=[
                 peer_integration,
                 database_integration,
+                cache_integration,
                 public_ingress_integration,
                 internal_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             config={"log_level": "verbose"},
         )
 
@@ -380,6 +428,8 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
@@ -388,8 +438,9 @@ class TestHolisticHandler:
             relations=[
                 peer_integration,
                 database_integration,
+                cache_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
         )
 
         with (
@@ -416,6 +467,7 @@ class TestHolisticHandler:
         django_secret: testing.Secret,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         internal_ingress_integration: testing.Relation,
         caplog: pytest.LogCaptureFixture,
@@ -431,7 +483,7 @@ class TestHolisticHandler:
                 public_ingress_integration,
                 internal_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             leader=True,
         )
 
@@ -462,13 +514,15 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration],
-            secrets={django_secret},
+            relations=[peer_integration, database_integration, cache_integration],
+            secrets={django_secret, cache_secret},
             leader=True,
         )
 
@@ -498,13 +552,15 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration],
-            secrets={django_secret},
+            relations=[peer_integration, database_integration, cache_integration],
+            secrets={django_secret, cache_secret},
             leader=False,
         )
 
@@ -529,13 +585,15 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration],
-            secrets={django_secret},
+            relations=[peer_integration, database_integration, cache_integration],
+            secrets={django_secret, cache_secret},
             leader=True,
         )
 
@@ -564,13 +622,15 @@ class TestHolisticHandler:
         peer_integration: testing.PeerRelation,
         django_secret: testing.Secret,
         database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
     ) -> None:
         ctx = testing.Context(UbuntuSSOCharm)
         container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
         state_in = testing.State(
             containers={container},
-            relations=[peer_integration, database_integration],
-            secrets={django_secret},
+            relations=[peer_integration, database_integration, cache_integration],
+            secrets={django_secret, cache_secret},
             leader=True,
         )
 
@@ -673,6 +733,7 @@ class TestConfigFiles:
         peer_integration: testing.PeerRelation,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         internal_ingress_integration: testing.Relation,
         django_secret: testing.Secret,
@@ -688,7 +749,7 @@ class TestConfigFiles:
                 public_ingress_integration,
                 internal_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             leader=True,
         )
 
@@ -696,6 +757,105 @@ class TestConfigFiles:
             charm = mgr.charm
             config_files = list(charm.config_files)
             assert any(isinstance(f, DatabaseCACert) for f in config_files)
+            assert any(isinstance(f, CacheCACert) for f in config_files)
+
+    def test_config_files_renders_cache_location_from_relation_and_secret(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_ingress_integration,
+                internal_ingress_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            config_files = list(charm.config_files)
+            config_file = next(f for f in config_files if isinstance(f, ConfigFile))
+            assert (
+                "CACHES['default']['LOCATION'] = "
+                '["redis://sso_user:sso_password@valkey-0.valkey-endpoints.testing.svc.cluster.local:6379"]'
+                in config_file.content
+            )
+
+    def test_config_files_renders_cache_with_tls(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_ingress_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        req_id = "req1"
+        tls_cache_relation = testing.Relation(
+            endpoint="cache",
+            interface="valkey_client",
+            remote_app_name="valkey",
+            remote_app_data={
+                "version": "v1",
+                "requests": json.dumps([
+                    {
+                        "request-id": req_id,
+                        "resource": "*",
+                        "endpoints": "valkey-0.valkey-endpoints.testing.svc.cluster.local:6380",
+                        "secret-user": cache_secret.id,
+                        "tls": True,
+                        "tls-ca": "test-tls-ca-content",
+                    }
+                ]),
+                "data": json.dumps({
+                    req_id: {
+                        "resource": "*",
+                        "request-id": req_id,
+                    }
+                }),
+            },
+        )
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                tls_cache_relation,
+                public_ingress_integration,
+                internal_ingress_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            charm = mgr.charm
+            config_files = list(charm.config_files)
+            config_file = next(f for f in config_files if isinstance(f, ConfigFile))
+            assert (
+                "CACHES['default']['LOCATION'] = "
+                '["rediss://sso_user:sso_password@valkey-0.valkey-endpoints.testing.svc.cluster.local:6380"]'
+                in config_file.content
+            )
+            assert "'ssl_ca_certs': '/etc/valkey/ca.pem'" in config_file.content
+
+            cache_ca_cert = next(f for f in config_files if isinstance(f, CacheCACert))
+            assert cache_ca_cert.content == "test-tls-ca-content"
 
 
 class TestCollectStatusEvent:
@@ -704,6 +864,7 @@ class TestCollectStatusEvent:
         peer_integration: testing.PeerRelation,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         django_secret: testing.Secret,
     ) -> None:
@@ -717,7 +878,7 @@ class TestCollectStatusEvent:
                 cache_integration,
                 public_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             config={"db_sslmode": "invalid_sslmode"},
             leader=True,
         )
@@ -733,6 +894,7 @@ class TestCollectStatusEvent:
         peer_integration: testing.PeerRelation,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         django_secret: testing.Secret,
     ) -> None:
@@ -747,7 +909,7 @@ class TestCollectStatusEvent:
                 cache_integration,
                 public_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             config={"log_level": "verbose"},
             leader=True,
         )
@@ -765,6 +927,7 @@ class TestCollectStatusEvent:
         peer_integration: testing.PeerRelation,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         django_secret: testing.Secret,
     ) -> None:
@@ -779,7 +942,7 @@ class TestCollectStatusEvent:
                 cache_integration,
                 public_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             config={"db_sslmode": "invalid_sslmode", "log_level": "verbose"},
             leader=True,
         )
@@ -797,6 +960,7 @@ class TestCollectStatusEvent:
         peer_integration: testing.PeerRelation,
         database_integration: testing.Relation,
         cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
         public_ingress_integration: testing.Relation,
         django_secret: testing.Secret,
     ) -> None:
@@ -810,7 +974,7 @@ class TestCollectStatusEvent:
                 cache_integration,
                 public_ingress_integration,
             ],
-            secrets={django_secret},
+            secrets={django_secret, cache_secret},
             config={"db_sslmode": "verify-full"},
             leader=True,
         )
@@ -823,3 +987,60 @@ class TestCollectStatusEvent:
             state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
 
         assert isinstance(state_out.unit_status, testing.ActiveStatus)
+
+    def test_when_cache_integration_is_missing(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                public_ingress_integration,
+            ],
+            secrets={django_secret},
+            leader=True,
+        )
+
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        assert isinstance(state_out.unit_status, testing.BlockedStatus)
+        assert "Missing integration cache" in state_out.unit_status.message
+
+    def test_when_cache_resource_is_not_created(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        public_ingress_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        empty_cache_relation = testing.Relation(
+            endpoint="cache",
+            interface="valkey_client",
+            remote_app_name="valkey",
+            remote_app_data={"version": "v1"},
+        )
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                empty_cache_relation,
+                public_ingress_integration,
+            ],
+            secrets={django_secret},
+            leader=True,
+        )
+
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        assert isinstance(state_out.unit_status, testing.WaitingStatus)
+        assert "Waiting for cache creation" in state_out.unit_status.message
