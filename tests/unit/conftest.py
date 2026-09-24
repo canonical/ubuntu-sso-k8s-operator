@@ -24,6 +24,11 @@ def mocked_k8s_resource_patch(mocker: MockerFixture) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def mocked_k8s_manager(mocker: MockerFixture) -> MagicMock:
+    return mocker.patch("charm.KubernetesResourceManager", autospec=True)
+
+
 @pytest.fixture
 def mocked_container() -> MagicMock:
     return create_autospec(Container)

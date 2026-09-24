@@ -80,6 +80,27 @@ class DatabaseConfig:
     tls_enabled: bool | None = None
     tls_ca: str = ""
 
+    @property
+    def connection_string(self) -> str:
+        if not (self.host and self.username):
+            return ""
+
+        base = (
+            f"postgres://{self.username}:{self.password}@{self.host}:{self.port}/{self.database}"
+        )
+        params: list[str] = []
+        if self.tls_enabled and self.tls_ca:
+            params.append("sslmode=verify-ca")
+            params.append(f"sslrootcert={DATABASE_CA_CERT_PATH}")
+        elif self.tls_enabled:
+            params.append("sslmode=require")
+        elif self.tls_enabled is False:
+            params.append("sslmode=disable")
+
+        if params:
+            return f"{base}?{'&'.join(params)}"
+        return base
+
     def to_service_configs(self) -> ServiceConfigs:
         return {
             "primary_db_host": self.host,

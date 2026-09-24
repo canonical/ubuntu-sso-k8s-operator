@@ -20,3 +20,7 @@ class MigrationError(CommandLineError):
 
 class UnverifiedAccountFoundError(CommandLineError):
     """Error for found unverified accounts."""
+
+
+class KubernetesClientError(CharmError):
+    """Error for Kubernetes related operations."""
