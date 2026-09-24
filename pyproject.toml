@@ -8,7 +8,7 @@ description = "Ubuntu SSO Charmed Operator on Kubernetes"
 requires-python = ">=3.12"
 dependencies = [
     "cosl>=0.0.26",
-    "dpcharmlibs-interfaces==1.2.1",
+    "dpcharmlibs-interfaces==1.2.2",
     "Jinja2==3.1.6",
     "lightkube==1.0.1",
     "ops==3.8.2",
