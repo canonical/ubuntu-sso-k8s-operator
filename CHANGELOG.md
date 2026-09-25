@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.2.0...v1.3.0) (2026-09-25)
+
+
+### Features
+
+* add juju actions for lp sso db sync cronjob ([0d84a00](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/0d84a005f59a980232c5c0c2a2343a8d8a1bda9f))
+
+
+### Bug Fixes
+
+* **deps:** update dependency dpcharmlibs-interfaces to v1.2.2 ([35f9556](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/35f95563eef3994e2540307047f4929f2affbe71))
+* **deps:** update dependency dpcharmlibs-interfaces to v1.2.2 ([458dba5](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/458dba5552ae03a972c92b53a1cf11c83de4cff0))
+
 ## [1.2.0](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.1.3...v1.2.0) (2026-09-21)
 
 
