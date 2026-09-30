@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.3.0...v1.3.1) (2026-09-30)
+
+
+### Bug Fixes
+
+* fix the image pull issue in launchpad sync cronjob ([0e0b935](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/0e0b935e12f259ec96cbb86c63bda7a55236578d))
+
 ## [1.3.0](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.2.0...v1.3.0) (2026-09-25)
 
 
