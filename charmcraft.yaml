@@ -283,7 +283,7 @@ actions:
       image:
         type: string
         description: The container image to use for the sync job.
-        default: "ghcr.io/canonical/launchpad-sso-sync:latest"
+        default: "ghcr.io/canonical/launchpad-sso-sync:1.0.0"
       log-level:
         type: string
         description: The logging level for the sync script (INFO, DEBUG, etc).

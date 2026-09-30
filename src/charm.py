@@ -554,16 +554,18 @@ class UbuntuSSOCharm(CharmBase):
         image = event.params.get("image")
         log_level = event.params.get("log-level")
 
-        group = SyncResourceGroup(
-            sso_conn_str=sso_conn_str,
-            lp_conn_str=lp_conn_str,
-            schedule=schedule,
-            image=image,
-            mode=mode,
-            log_level=log_level,
-            sso_ca_cert=db_config.tls_ca,
-        )
         try:
+            image_pull_secrets = self._k8s_manager.get_image_pull_secrets()
+            group = SyncResourceGroup(
+                sso_conn_str=sso_conn_str,
+                lp_conn_str=lp_conn_str,
+                schedule=schedule,
+                image=image,
+                mode=mode,
+                log_level=log_level,
+                sso_ca_cert=db_config.tls_ca,
+                image_pull_secrets=image_pull_secrets,
+            )
             self._k8s_manager.apply(group)
         except KubernetesClientError as e:
             logger.error("Failed to provision sync: %s", e)

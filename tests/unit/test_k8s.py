@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 import pytest
 from lightkube import Client
 from lightkube.core.exceptions import ApiError
+from lightkube.models.core_v1 import LocalObjectReference
 from lightkube.models.meta_v1 import Status
 from lightkube.resources.apps_v1 import StatefulSet
 from lightkube.resources.batch_v1 import CronJob
@@ -74,6 +75,20 @@ class TestK8sCronJob:
         assert built.spec.schedule == "*/5 * * * *"
         assert built.spec.jobTemplate.spec.template.spec.containers[0].image == "my-image"
         assert built.spec.jobTemplate.spec.template.spec.containers[0].command == ["my-cmd"]
+        assert built.spec.jobTemplate.spec.template.spec.imagePullSecrets is None
+
+    def test_k8s_cronjob_with_image_pull_secrets(self) -> None:
+        secrets = [LocalObjectReference(name="reg-cred")]
+        cronjob = K8sCronJob(
+            "my-cronjob",
+            "*/5 * * * *",
+            "my-image",
+            ["my-cmd"],
+            [],
+            image_pull_secrets=secrets,
+        )
+        built = cronjob.build("my-namespace")
+        assert built.spec.jobTemplate.spec.template.spec.imagePullSecrets == secrets
 
     def test_launchpad_sso_sync_cronjob(self) -> None:
         cronjob = LaunchpadSSOSyncCronJob("*/5 * * * *", "sync", "my-image", "INFO")
@@ -92,6 +107,7 @@ class TestK8sCronJob:
         ]
         assert container.volumeMounts is None
         assert built.spec.jobTemplate.spec.template.spec.volumes is None
+        assert built.spec.jobTemplate.spec.template.spec.imagePullSecrets is None
 
         env_vars = {env.name: env for env in container.env}
 
@@ -102,6 +118,18 @@ class TestK8sCronJob:
         assert "LP_CONN_STR" in env_vars
         assert env_vars["LP_CONN_STR"].valueFrom.secretKeyRef.name == "lp-db-creds"
         assert env_vars["LP_CONN_STR"].valueFrom.secretKeyRef.key == "lp-conn-str"
+
+    def test_launchpad_sso_sync_cronjob_with_image_pull_secrets(self) -> None:
+        secrets = [LocalObjectReference(name="reg-cred")]
+        cronjob = LaunchpadSSOSyncCronJob(
+            "*/5 * * * *",
+            "sync",
+            "my-image",
+            "INFO",
+            image_pull_secrets=secrets,
+        )
+        built = cronjob.build("my-namespace")
+        assert built.spec.jobTemplate.spec.template.spec.imagePullSecrets == secrets
 
     def test_launchpad_sso_sync_cronjob_with_ca(self) -> None:
         cronjob = LaunchpadSSOSyncCronJob(
@@ -162,11 +190,28 @@ class TestResourceGroups:
         assert isinstance(resources[2], LaunchpadSSOSyncCronJob)
         assert resources[2].name == "launchpad-sso-sync"
         assert len(resources[2].volumes) == 1
+        assert resources[2].image_pull_secrets == []
 
         locators = group.build_locators()
         assert len(locators) == 3
         assert locators[2].name == "launchpad-sso-sync"
         assert locators[2].resource_type == CronJob
+
+    def test_sync_resource_group_with_image_pull_secrets(self) -> None:
+        secrets = [LocalObjectReference(name="reg-cred")]
+        group = SyncResourceGroup(
+            "sso-conn",
+            "lp-conn",
+            "*/5 * * * *",
+            "sync",
+            "my-image",
+            "INFO",
+            "ca-cert",
+            image_pull_secrets=secrets,
+        )
+        resources = group.build_resources()
+        assert isinstance(resources[2], LaunchpadSSOSyncCronJob)
+        assert resources[2].image_pull_secrets == secrets
 
 
 class TestKubernetesResourceManager:
@@ -237,6 +282,61 @@ class TestKubernetesResourceManager:
             KubernetesClientError, match="Failed to get StatefulSet my-app"
         ) as exc_info:
             configured_manager._get_owner_reference()
+
+        assert isinstance(exc_info.value.__cause__, ApiError)
+
+    def test_get_image_pull_secrets_success(
+        self,
+        configured_manager: KubernetesResourceManager,
+        mock_client: MagicMock,
+        mock_statefulset: MagicMock,
+    ) -> None:
+        mock_statefulset.spec = MagicMock()
+        mock_statefulset.spec.template.spec.imagePullSecrets = [
+            LocalObjectReference(name="my-pull-secret")
+        ]
+        mock_client.get.return_value = mock_statefulset
+
+        secrets = configured_manager.get_image_pull_secrets()
+        assert secrets == [LocalObjectReference(name="my-pull-secret")]
+        mock_client.get.assert_called_once_with(
+            StatefulSet, name="my-app", namespace="my-namespace"
+        )
+
+    def test_get_image_pull_secrets_when_none(
+        self,
+        configured_manager: KubernetesResourceManager,
+        mock_client: MagicMock,
+        mock_statefulset: MagicMock,
+    ) -> None:
+        mock_statefulset.spec = MagicMock()
+        mock_statefulset.spec.template.spec.imagePullSecrets = None
+        mock_client.get.return_value = mock_statefulset
+
+        assert configured_manager.get_image_pull_secrets() == []
+
+    def test_get_image_pull_secrets_when_spec_missing(
+        self,
+        configured_manager: KubernetesResourceManager,
+        mock_client: MagicMock,
+        mock_statefulset: MagicMock,
+    ) -> None:
+        mock_statefulset.spec = None
+        mock_client.get.return_value = mock_statefulset
+
+        assert configured_manager.get_image_pull_secrets() == []
+
+    def test_get_image_pull_secrets_failure(
+        self, configured_manager: KubernetesResourceManager, mock_client: MagicMock
+    ) -> None:
+        mock_client.get.side_effect = ApiError(
+            status=Status(code=http.HTTPStatus.INTERNAL_SERVER_ERROR.value)
+        )
+
+        with pytest.raises(
+            KubernetesClientError, match="Failed to get StatefulSet my-app"
+        ) as exc_info:
+            configured_manager.get_image_pull_secrets()
 
         assert isinstance(exc_info.value.__cause__, ApiError)
 
