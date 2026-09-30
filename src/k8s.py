@@ -16,6 +16,7 @@ from lightkube.models.core_v1 import (
     EnvVar,
     EnvVarSource,
     KeyToPath,
+    LocalObjectReference,
     PodSpec,
     PodTemplateSpec,
     SecretKeySelector,
@@ -138,6 +139,7 @@ class K8sCronJob(K8sResource):
         env: list[EnvVar],
         volumes: list[Volume] | None = None,
         volume_mounts: list[VolumeMount] | None = None,
+        image_pull_secrets: list[LocalObjectReference] | None = None,
     ):
         super().__init__(name)
         self.schedule = schedule
@@ -146,6 +148,7 @@ class K8sCronJob(K8sResource):
         self.env = env
         self.volumes = volumes or []
         self.volume_mounts = volume_mounts or []
+        self.image_pull_secrets = image_pull_secrets or []
 
     @property
     def resource_type(self) -> type[CronJob]:
@@ -165,6 +168,7 @@ class K8sCronJob(K8sResource):
             restartPolicy="Never",
             containers=[container],
             volumes=self.volumes if self.volumes else None,
+            imagePullSecrets=self.image_pull_secrets if self.image_pull_secrets else None,
         )
 
         pod_template_spec = PodTemplateSpec(
@@ -211,6 +215,7 @@ class LaunchpadSSOSyncCronJob(K8sCronJob):
         image: str,
         log_level: str,
         sso_ca_cert: str = "",
+        image_pull_secrets: list[LocalObjectReference] | None = None,
     ):
         command = [
             "/app/env/bin/sso-db-sync",
@@ -267,6 +272,7 @@ class LaunchpadSSOSyncCronJob(K8sCronJob):
             env,
             volumes=volumes,
             volume_mounts=volume_mounts,
+            image_pull_secrets=image_pull_secrets,
         )
 
 
@@ -300,6 +306,7 @@ class SyncResourceGroup(K8sResourceGroup):
         image: str,
         log_level: str,
         sso_ca_cert: str = "",
+        image_pull_secrets: list[LocalObjectReference] | None = None,
     ):
         self.secrets = SyncSecretsGroup(sso_conn_str, lp_conn_str, sso_ca_cert)
         self.cronjob = LaunchpadSSOSyncCronJob(
@@ -308,6 +315,7 @@ class SyncResourceGroup(K8sResourceGroup):
             image=image,
             log_level=log_level,
             sso_ca_cert=sso_ca_cert,
+            image_pull_secrets=image_pull_secrets,
         )
 
     def build_resources(self) -> list[K8sResource]:
@@ -341,16 +349,17 @@ class KubernetesResourceManager:
 
         return self._client
 
-    def _get_owner_reference(self) -> OwnerReference:
-        """Get the OwnerReference pointing to the Juju Application's StatefulSet."""
+    def _get_statefulset(self) -> StatefulSet:
+        """Get the Juju Application's StatefulSet."""
         try:
-            statefulset = self.client.get(
-                StatefulSet, name=self.app_name, namespace=self.namespace
-            )
+            return self.client.get(StatefulSet, name=self.app_name, namespace=self.namespace)
         except ApiError as e:
             logger.error("Failed to get StatefulSet %s: %s", self.app_name, e)
             raise KubernetesClientError(f"Failed to get StatefulSet {self.app_name}") from e
 
+    def _get_owner_reference(self) -> OwnerReference:
+        """Get the OwnerReference pointing to the Juju Application's StatefulSet."""
+        statefulset = self._get_statefulset()
         return OwnerReference(
             apiVersion="apps/v1",
             kind="StatefulSet",
@@ -359,6 +368,18 @@ class KubernetesResourceManager:
             controller=True,
             blockOwnerDeletion=True,
         )
+
+    def get_image_pull_secrets(self) -> list[LocalObjectReference]:
+        """Get imagePullSecrets from the Juju Application's StatefulSet."""
+        statefulset = self._get_statefulset()
+        if (
+            statefulset.spec
+            and statefulset.spec.template
+            and statefulset.spec.template.spec
+            and statefulset.spec.template.spec.imagePullSecrets
+        ):
+            return list(statefulset.spec.template.spec.imagePullSecrets)
+        return []
 
     def apply(self, target: K8sResource | K8sResourceGroup, with_owner_ref: bool = True) -> None:
         """Apply (create/update) a single resource or a group of resources."""

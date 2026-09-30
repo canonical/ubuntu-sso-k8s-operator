@@ -5,6 +5,7 @@ from typing import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
+from lightkube.models.core_v1 import LocalObjectReference
 from ops import testing
 from ops.model import ActiveStatus
 
@@ -12,10 +13,12 @@ from charm import UbuntuSSOCharm
 from constants import WORKLOAD_CONTAINER
 from exceptions import (
     CommandLineError,
+    KubernetesClientError,
     MigrationError,
     PebbleServiceError,
     UnverifiedAccountFoundError,
 )
+from k8s import SyncResourceGroup
 
 
 @pytest.fixture(autouse=True)
@@ -615,3 +618,234 @@ class TestDeleteSuspendedAccountsAction:
         mocked_cli.assert_called_once_with()
         assert ctx.action_results["action"] == "delete-suspended-accounts"
         assert ctx.action_results["status"] == "completed"
+
+
+class TestCreateSyncAction:
+    def test_when_not_leader_unit(self) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, leader=False)
+
+        with pytest.raises(
+            testing.ActionFailed, match="Only the leader unit can provision the sync CronJob"
+        ):
+            ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+    def test_when_database_integration_missing(
+        self,
+        peer_integration: testing.PeerRelation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration],
+        )
+
+        with pytest.raises(
+            testing.ActionFailed, match="Missing database integration. Cannot provision sync."
+        ):
+            ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+    def test_when_database_not_ready(
+        self,
+        peer_integration: testing.PeerRelation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        empty_db_relation = testing.Relation(
+            endpoint="database",
+            interface="postgresql_client",
+            remote_app_name="postgresql-k8s",
+            remote_app_data={"data": '{"database": "identityprovider"}'},
+        )
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration, empty_db_relation],
+        )
+
+        with pytest.raises(testing.ActionFailed, match="Database integration is not fully ready."):
+            ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+    def test_when_lp_sync_db_secret_missing(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration, database_integration],
+        )
+
+        with pytest.raises(
+            testing.ActionFailed,
+            match="Missing lp_sync_db_secret config or it does not contain 'lp-conn-str'.",
+        ):
+            ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+    def test_when_get_image_pull_secrets_failed(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        mocked_k8s_manager: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        lp_secret = testing.Secret({"lp-conn-str": "postgres://lp:pass@host/db"})
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration, database_integration],
+            secrets=[lp_secret],
+            config={"lp_sync_db_secret": lp_secret.id},
+        )
+        mocked_k8s_manager.return_value.get_image_pull_secrets.side_effect = KubernetesClientError(
+            "failed to get statefulset"
+        )
+
+        with pytest.raises(
+            testing.ActionFailed,
+            match="Failed to provision sync: failed to get statefulset",
+        ):
+            ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+    def test_when_apply_failed(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        mocked_k8s_manager: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        lp_secret = testing.Secret({"lp-conn-str": "postgres://lp:pass@host/db"})
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration, database_integration],
+            secrets=[lp_secret],
+            config={"lp_sync_db_secret": lp_secret.id},
+        )
+        mocked_k8s_manager.return_value.get_image_pull_secrets.return_value = []
+        mocked_k8s_manager.return_value.apply.side_effect = KubernetesClientError(
+            "failed to apply cronjob"
+        )
+
+        with pytest.raises(
+            testing.ActionFailed,
+            match="Failed to provision sync: failed to apply cronjob",
+        ):
+            ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+    def test_when_provision_succeeds_with_image_pull_secrets(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        mocked_k8s_manager: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        lp_secret = testing.Secret({"lp-conn-str": "postgres://lp:pass@host/db"})
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration, database_integration],
+            secrets=[lp_secret],
+            config={"lp_sync_db_secret": lp_secret.id},
+        )
+        expected_secrets = [LocalObjectReference(name="custom-secret")]
+        mocked_k8s_manager.return_value.get_image_pull_secrets.return_value = expected_secrets
+
+        ctx.run(
+            ctx.on.action(
+                name="create-sync",
+                params={
+                    "schedule": "0 3 * * *",
+                    "mode": "replace",
+                    "image": "my-custom-image:1.0",
+                    "log-level": "DEBUG",
+                },
+            ),
+            state_in,
+        )
+
+        assert ctx.action_results == {"result": "success"}
+        mocked_k8s_manager.return_value.get_image_pull_secrets.assert_called_once_with()
+        mocked_k8s_manager.return_value.apply.assert_called_once()
+        applied_group = mocked_k8s_manager.return_value.apply.call_args[0][0]
+        assert isinstance(applied_group, SyncResourceGroup)
+        assert applied_group.cronjob.image_pull_secrets == expected_secrets
+        assert applied_group.cronjob.schedule == "0 3 * * *"
+        assert applied_group.cronjob.image == "my-custom-image:1.0"
+
+    def test_when_provision_succeeds_without_image_pull_secrets(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        mocked_k8s_manager: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        lp_secret = testing.Secret({"lp-conn-str": "postgres://lp:pass@host/db"})
+        state_in = testing.State(
+            containers={container},
+            leader=True,
+            relations=[peer_integration, database_integration],
+            secrets=[lp_secret],
+            config={"lp_sync_db_secret": lp_secret.id},
+        )
+        mocked_k8s_manager.return_value.get_image_pull_secrets.return_value = []
+
+        ctx.run(ctx.on.action(name="create-sync"), state_in)
+
+        assert ctx.action_results == {"result": "success"}
+        applied_group = mocked_k8s_manager.return_value.apply.call_args[0][0]
+        assert isinstance(applied_group, SyncResourceGroup)
+        assert applied_group.cronjob.image_pull_secrets == []
+
+
+class TestRemoveSyncAction:
+    def test_when_not_leader_unit(self) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, leader=False)
+
+        with pytest.raises(
+            testing.ActionFailed, match="Only the leader unit can remove the sync CronJob"
+        ):
+            ctx.run(ctx.on.action(name="remove-sync"), state_in)
+
+    def test_when_delete_failed(
+        self,
+        mocked_k8s_manager: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, leader=True)
+        mocked_k8s_manager.return_value.delete.side_effect = KubernetesClientError(
+            "failed to delete cronjob"
+        )
+
+        with pytest.raises(
+            testing.ActionFailed, match="Failed to remove sync: failed to delete cronjob"
+        ):
+            ctx.run(ctx.on.action(name="remove-sync"), state_in)
+
+    def test_when_remove_succeeded(
+        self,
+        mocked_k8s_manager: MagicMock,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, leader=True)
+
+        ctx.run(ctx.on.action(name="remove-sync"), state_in)
+
+        assert ctx.action_results == {"result": "success"}
+        mocked_k8s_manager.return_value.delete.assert_called_once_with(
+            SyncResourceGroup.build_locators()
+        )
