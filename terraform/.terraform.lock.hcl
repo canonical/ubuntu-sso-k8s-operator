@@ -2,19 +2,19 @@
 # Manual edits may be lost in future updates.
 
 provider "registry.terraform.io/juju/juju" {
-  version     = "2.3.1"
+  version     = "2.4.1"
   constraints = ">= 1.0.0, < 3.0.0"
   hashes = [
-    "h1:1friymJr56wDVwZlf9nOwaYyYkxVmWwD7h+DTj4L5tE=",
-    "h1:9YW3kKftUQnGS4/4w6TjCVg5BSDZ1hG+OZPJvQZPXTM=",
-    "h1:e+hT83qgbNoyaF6pUzJwBOrTQEoCDdDtek3tM8Cs2yI=",
-    "h1:k6+T0tudHjJ5NARnsIFGRVClF2SJbYQWTYEbMcfQn2A=",
-    "h1:vQa6jS3JEw2g5i/PlwxgIY5Jxqb6AqT5ErpTgs2aoUI=",
+    "h1:2IdXwl85kfeVlk8wdoENLDzFA7KhTyX/XA+SY6PFxFE=",
+    "h1:4zJwid2FuWTivFyT859ZDWBRz4RRwm0nJWQE0VBrjRY=",
+    "h1:WO1yuNHzqvEfF3MehhpHgsfsz8n4o1C9FDaQOpeOm7k=",
+    "h1:Y2lL2kCX28gHl4mbcv/5pJkWi0qxK/Xuu5S1nK20vG4=",
+    "h1:gLRfuJixQhnd+6oXWAMPZuxfWVlOtSuPGYbO0fbnGRc=",
+    "zh:245d5ab9a890d1de9f317f4f5db2e80e6a387b18eeebef7126cb212461db5550",
     "zh:753ad16d007180a77a147bd377de2fb334f409123f6fee36d4c50c7fe8b76a29",
-    "zh:9d9ae83a32942653386023e46396940f3c65c6a774f72149dec4c4e64989194c",
-    "zh:aa989af68216be9ed0d75e6b112a55f6c222b1a4f822475de57bfc9c3da5acff",
-    "zh:b2147251204aea6a1d9e32030bcd7888c1f074e30108d41db0d672e7a5fbcd8f",
-    "zh:b257c2e6c4c7fb0b919a9bd1cc5a5ea35fd1e4d7389078bfa8a345fa9c129b80",
-    "zh:c2beb740bf49656389c62cf0513489b69d30dd4818399c773941b0fa57156074",
+    "zh:a1132553a156ce0ddb9c5f90c1154a908958227459061840077a20cc48f9b32c",
+    "zh:a243ff41b95c448b37f2f68590b8814921d88e8bd3e1599092444c61a31711f2",
+    "zh:be8e391e4c35c1bbc0a93279e46ef8604857b4f446844e48de546d49669d9da7",
+    "zh:c4fe82159cba31accd0d22c23b684778e5f852c87aee060482930e21bdfed75b",
   ]
 }
