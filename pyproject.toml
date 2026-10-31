@@ -10,7 +10,7 @@ dependencies = [
     "cosl>=0.0.26",
     "dpcharmlibs-interfaces==1.2.2",
     "Jinja2==3.1.6",
-    "lightkube==1.0.1",
+    "lightkube==1.0.2",
     "ops==3.9.0",
     "pydantic>=2.0,<3.0",
 ]
