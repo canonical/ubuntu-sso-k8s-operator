@@ -26,13 +26,13 @@ jobs:
 
   linting:
     name: Linting
-    uses: canonical/identity-team/.github/workflows/_charm-linting.yaml@d4ec4d65ae3cdd37b223a0fb5ecf7e87866e20e0 # v1.19.0
+    uses: canonical/identity-team/.github/workflows/_charm-linting.yaml@990a60c1a8f3017af7236b91f0e24eb2e7999657 # v1.19.1
     with:
       base: "24.04"
 
   unit-test:
     name: Unit Tests
-    uses: canonical/identity-team/.github/workflows/_charm-tests-unit.yaml@d4ec4d65ae3cdd37b223a0fb5ecf7e87866e20e0 # v1.19.0
+    uses: canonical/identity-team/.github/workflows/_charm-tests-unit.yaml@990a60c1a8f3017af7236b91f0e24eb2e7999657 # v1.19.1
     with:
       base: "24.04"
     needs:
