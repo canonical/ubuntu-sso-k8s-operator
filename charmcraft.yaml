@@ -39,9 +39,17 @@ requires:
   public-ingress:
     interface: ingress
     limit: 1
-    optional: false
+    optional: true
+  public-route:
+    interface: istio_ingress_route
+    limit: 1
+    optional: true
   internal-ingress:
     interface: ingress
+    limit: 1
+    optional: true
+  internal-route:
+    interface: istio_ingress_route
     limit: 1
     optional: true
   cache:

@@ -198,6 +198,66 @@ class TestInternalIngressRevokedEvent:
         mocked_charm_holistic_handler.assert_called_once()
 
 
+class TestPublicRouteEvents:
+    def test_when_public_route_joined(
+        self,
+        mocked_charm_holistic_handler: MagicMock,
+        public_route_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, relations=[public_route_integration])
+
+        ctx.run(ctx.on.relation_joined(public_route_integration), state_in)
+
+        mocked_charm_holistic_handler.assert_called_once()
+
+    def test_when_public_route_ready(
+        self,
+        mocked_charm_holistic_handler: MagicMock,
+        public_route_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container}, relations=[public_route_integration], leader=True
+        )
+
+        ctx.run(ctx.on.relation_changed(public_route_integration), state_in)
+
+        mocked_charm_holistic_handler.assert_called_once()
+
+
+class TestInternalRouteEvents:
+    def test_when_internal_route_joined(
+        self,
+        mocked_charm_holistic_handler: MagicMock,
+        internal_route_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(containers={container}, relations=[internal_route_integration])
+
+        ctx.run(ctx.on.relation_joined(internal_route_integration), state_in)
+
+        mocked_charm_holistic_handler.assert_called_once()
+
+    def test_when_internal_route_ready(
+        self,
+        mocked_charm_holistic_handler: MagicMock,
+        internal_route_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container}, relations=[internal_route_integration], leader=True
+        )
+
+        ctx.run(ctx.on.relation_changed(internal_route_integration), state_in)
+
+        mocked_charm_holistic_handler.assert_called_once()
+
+
 class TestCacheRelationUpdatedEvent:
     def test_when_relation_changed(
         self,
@@ -1044,3 +1104,347 @@ class TestCollectStatusEvent:
 
         assert isinstance(state_out.unit_status, testing.WaitingStatus)
         assert "Waiting for cache creation" in state_out.unit_status.message
+
+    def test_when_public_ingress_and_public_route_are_both_missing(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration, cache_integration],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        assert isinstance(state_out.unit_status, testing.BlockedStatus)
+        assert (
+            "Missing integration public-ingress or public-route" in state_out.unit_status.message
+        )
+
+    def test_when_public_ingress_and_public_route_conflict(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_ingress_integration: testing.Relation,
+        public_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_ingress_integration,
+                public_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        assert isinstance(state_out.unit_status, testing.BlockedStatus)
+        assert (
+            "Conflicting integrations: public-ingress and public-route are mutually exclusive"
+            in state_out.unit_status.message
+        )
+
+    def test_when_internal_ingress_and_internal_route_conflict(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_route_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_route_integration,
+                internal_ingress_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        assert isinstance(state_out.unit_status, testing.BlockedStatus)
+        assert (
+            "Conflicting integrations: internal-ingress and internal-route are mutually exclusive"
+            in state_out.unit_status.message
+        )
+
+    def test_when_public_and_internal_routes_active(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_route_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_route_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with patch(
+            "charm.UbuntuSSOCharm.migration_needed",
+            new_callable=PropertyMock,
+            return_value=False,
+        ):
+            state_out = ctx.run(ctx.on.collect_unit_status(), state_in)
+
+        assert isinstance(state_out.unit_status, testing.ActiveStatus)
+
+
+class TestIstioIngressRouteDelivery:
+    def test_when_public_route_joined_then_tls_enabled(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        public_route = testing.Relation(
+            endpoint="public-route",
+            interface="istio_ingress_route",
+            remote_app_name="istio-ingress-public",
+        )
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration, cache_integration, public_route],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with (
+            patch("charm.PebbleService.plan"),
+            patch(
+                "charm.UbuntuSSOCharm.migration_needed",
+                new_callable=PropertyMock,
+                return_value=False,
+            ),
+        ):
+            state_after_join = ctx.run(ctx.on.relation_joined(public_route), state_in)
+
+        joined_rel = state_after_join.get_relation(public_route.id)
+        joined_config = json.loads(joined_rel.local_app_data["config"])
+        assert joined_config["listeners"] == [{"port": 80, "protocol": "HTTP"}]
+
+        updated_route = testing.Relation(
+            endpoint="public-route",
+            interface="istio_ingress_route",
+            remote_app_name="istio-ingress-public",
+            id=public_route.id,
+            local_app_data=dict(joined_rel.local_app_data),
+            remote_app_data={"external_host": "sso.example.com", "tls_enabled": "True"},
+        )
+        state_tls = testing.State(
+            containers={container},
+            relations=[peer_integration, database_integration, cache_integration, updated_route],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with (
+            patch("charm.PebbleService.plan") as mocked_plan,
+            patch(
+                "charm.UbuntuSSOCharm.migration_needed",
+                new_callable=PropertyMock,
+                return_value=False,
+            ),
+        ):
+            state_after_ready = ctx.run(ctx.on.relation_changed(updated_route), state_tls)
+
+        ready_rel = state_after_ready.get_relation(public_route.id)
+        ready_config = json.loads(ready_rel.local_app_data["config"])
+        assert ready_config["listeners"] == [{"port": 443, "protocol": "HTTP"}]
+        layer = mocked_plan.call_args.args[0]
+        assert layer.services["sso"].environment["SSO_ROOT_URL"] == "https://sso.example.com"
+
+    def test_when_public_route_and_internal_route_render_allowed_hosts(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_route_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_route_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with ctx(ctx.on.start(), state_in) as mgr:
+            config_file = next(f for f in mgr.charm.config_files if isinstance(f, ConfigFile))
+            assert '"sso.example.com"' in config_file.content
+            assert '"admin.sso.internal"' in config_file.content
+
+    def test_when_public_integrations_conflict_skips_reconcile(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_ingress_integration: testing.Relation,
+        public_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_ingress_integration,
+                public_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with patch("charm.PebbleService.plan") as mocked_plan:
+            state_out = ctx.run(ctx.on.relation_changed(public_route_integration), state_in)
+
+        mocked_plan.assert_not_called()
+        assert "config" not in state_out.get_relation(public_route_integration.id).local_app_data
+
+    def test_when_internal_integrations_conflict_skips_internal_route(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_route_integration: testing.Relation,
+        internal_ingress_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_route_integration,
+                internal_ingress_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=True,
+        )
+
+        with (
+            patch("charm.PebbleService.plan"),
+            patch(
+                "charm.UbuntuSSOCharm.migration_needed",
+                new_callable=PropertyMock,
+                return_value=False,
+            ),
+        ):
+            state_out = ctx.run(ctx.on.relation_changed(internal_route_integration), state_in)
+
+        assert "config" in state_out.get_relation(public_route_integration.id).local_app_data
+        assert "config" not in state_out.get_relation(internal_route_integration.id).local_app_data
+
+    def test_when_non_leader_unit_does_not_submit_routes(
+        self,
+        peer_integration: testing.PeerRelation,
+        database_integration: testing.Relation,
+        cache_integration: testing.Relation,
+        cache_secret: testing.Secret,
+        public_route_integration: testing.Relation,
+        internal_route_integration: testing.Relation,
+        django_secret: testing.Secret,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[
+                peer_integration,
+                database_integration,
+                cache_integration,
+                public_route_integration,
+                internal_route_integration,
+            ],
+            secrets={django_secret, cache_secret},
+            leader=False,
+        )
+
+        with patch("charm.PebbleService.plan"):
+            state_out = ctx.run(ctx.on.relation_joined(public_route_integration), state_in)
+
+        assert "config" not in state_out.get_relation(public_route_integration.id).local_app_data
+        assert "config" not in state_out.get_relation(internal_route_integration.id).local_app_data
+
+    def test_when_gates_unmet_skips_route_submission(
+        self,
+        peer_integration: testing.PeerRelation,
+        public_route_integration: testing.Relation,
+    ) -> None:
+        ctx = testing.Context(UbuntuSSOCharm)
+        container = testing.Container(WORKLOAD_CONTAINER, can_connect=True)
+        state_in = testing.State(
+            containers={container},
+            relations=[peer_integration, public_route_integration],
+            leader=True,
+        )
+
+        state_out = ctx.run(ctx.on.relation_joined(public_route_integration), state_in)
+
+        assert "config" not in state_out.get_relation(public_route_integration.id).local_app_data
