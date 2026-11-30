@@ -1,0 +1,15 @@
+name: OpenSpec Archive
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  archive:
+    uses: canonical/identity-team/.github/workflows/_openspec-archive.yaml@e710e7f451e62c37e7038d45b6c3bfa7dbfb28c0 # v1.20.0
+    secrets: inherit
