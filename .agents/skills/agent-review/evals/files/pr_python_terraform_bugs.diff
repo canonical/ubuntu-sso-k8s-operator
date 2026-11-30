@@ -1,0 +1,41 @@
+diff --git a/src/sso_helper.py b/src/sso_helper.py
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/sso_helper.py
+@@ -0,0 +1,24 @@
++import requests
++import yaml
++
++
++def fetch_user_profile(url, headers={}):
++    resp = requests.get(url, headers=headers)
++    resp.raise_for_status()
++    return yaml.load(resp.text, Loader=yaml.Loader)
++
++
++def collect_roles(role, cache=[]):
++    cache.append(role)
++    return cache
+diff --git a/terraform/main.tf b/terraform/main.tf
+index 4444444..5555555 100644
+--- a/terraform/main.tf
++++ b/terraform/main.tf
+@@ -1,6 +1,15 @@
+-resource "juju_application" "ubuntu_sso" {
++resource "juju_application" "sso" {
+   name  = var.app_name
+   model = var.model_name
++  trust = true
+   charm {
+     name = "ubuntu-sso-k8s"
+   }
+ }
++
++output "admin_api_token" {
++  value = var.admin_token
++}
++
++variable "allowed_cidrs" {
++  default = ["0.0.0.0/0"]
++}
