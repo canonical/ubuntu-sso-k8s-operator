@@ -97,6 +97,11 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
+          AUTH_HEADER="Authorization: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="$AUTH_HEADER"
+
           gh pr checkout "$PR_NUMBER"
           gh pr view "$PR_NUMBER" --json number,title,baseRefName,headRefName > "$RUNNER_TEMP/pr-meta.json"
           git fetch origin "$(jq -r '.baseRefName' "$RUNNER_TEMP/pr-meta.json")"
