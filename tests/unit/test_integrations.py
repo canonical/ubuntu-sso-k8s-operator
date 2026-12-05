@@ -1,10 +1,18 @@
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
 
+import logging
 from unittest.mock import MagicMock, create_autospec
 from urllib.parse import unquote, urlsplit
 
 import pytest
+from charmlibs.interfaces.istio_ingress_route import (
+    BackendRef,
+    HTTPPathMatchType,
+    IstioIngressRouteConfig,
+    ProtocolType,
+    UnauthorizedError,
+)
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
 from dpcharmlibs.interfaces import ResourceRequirerEventHandler, ValkeyResponseModel
 from dpcharmlibs.interfaces.errors import DataInterfacesError
@@ -13,9 +21,13 @@ from constants import UBUNTU_SSO_SERVER_HTTP_PORT
 from integrations import (
     CacheConfig,
     DatabaseConfig,
+    InternalEndpointIntegration,
     InternalIngressIntegration,
+    InternalRouteIntegration,
     PeerData,
+    PublicEndpointIntegration,
     PublicIngressIntegration,
+    PublicRouteIntegration,
 )
 
 
@@ -564,3 +576,405 @@ class TestCacheConfig:
 
         config = CacheConfig.load(mocked_requirer)
         assert config == CacheConfig()
+
+
+class TestPublicRouteIntegration:
+    @pytest.fixture
+    def mocked_requirer(self) -> MagicMock:
+        requirer = MagicMock()
+        requirer.is_ready.return_value = False
+        requirer.external_host = ""
+        requirer.tls_enabled = False
+        return requirer
+
+    @pytest.fixture
+    def mocked_model(self) -> MagicMock:
+        model = MagicMock()
+        model.name = "test-model"
+        model.app.name = "ubuntu-sso"
+        return model
+
+    @pytest.fixture
+    def mocked_unit(self) -> MagicMock:
+        unit = MagicMock()
+        unit.is_leader.return_value = True
+        return unit
+
+    @pytest.fixture
+    def public_route_integration(
+        self,
+        mocked_requirer: MagicMock,
+        mocked_model: MagicMock,
+        mocked_unit: MagicMock,
+    ) -> PublicRouteIntegration:
+        return PublicRouteIntegration(mocked_requirer, mocked_model, mocked_unit)
+
+    def test_url_when_not_ready(self, public_route_integration: PublicRouteIntegration) -> None:
+        assert not public_route_integration.is_related
+        assert public_route_integration.url == ""
+
+    def test_url_when_ready_without_tls(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = "sso.example.com"
+        mocked_requirer.tls_enabled = False
+
+        assert public_route_integration.is_related
+        assert public_route_integration.url == "http://sso.example.com"
+
+    def test_url_when_ready_with_tls(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = "sso.example.com"
+        mocked_requirer.tls_enabled = True
+
+        assert public_route_integration.url == "https://sso.example.com"
+
+    def test_to_service_configs_when_empty_external_host(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = ""
+
+        assert public_route_integration.to_service_configs() == {
+            "hostnames": ["ubuntu-sso.test-model.svc.cluster.local"],
+        }
+
+    def test_to_service_configs_when_external_host_set(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = "sso.example.com"
+        mocked_requirer.tls_enabled = True
+
+        assert public_route_integration.to_service_configs() == {
+            "hostnames": ["ubuntu-sso.test-model.svc.cluster.local", "sso.example.com"],
+        }
+
+    def test_to_env_vars_fallback_when_empty_external_host(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = ""
+
+        assert public_route_integration.to_env_vars() == {
+            "SSO_ROOT_URL": (
+                f"http://ubuntu-sso.test-model.svc.cluster.local:{UBUNTU_SSO_SERVER_HTTP_PORT}"
+            ),
+        }
+
+    def test_to_env_vars_when_external_host_set(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = "sso.example.com"
+        mocked_requirer.tls_enabled = True
+
+        assert public_route_integration.to_env_vars() == {
+            "SSO_ROOT_URL": "https://sso.example.com",
+        }
+
+    def test_sync_routes_when_not_ready(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        public_route_integration.sync_routes()
+        mocked_requirer.submit_config.assert_not_called()
+
+    def test_sync_routes_when_non_leader(
+        self,
+        mocked_requirer: MagicMock,
+        mocked_unit: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_unit.is_leader.return_value = False
+
+        public_route_integration.sync_routes()
+        mocked_requirer.submit_config.assert_not_called()
+
+    def test_sync_routes_when_unauthorized_error_raised(
+        self,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.submit_config.side_effect = UnauthorizedError()
+
+        with caplog.at_level(logging.DEBUG):
+            public_route_integration.sync_routes()
+
+        assert "Skipping route submission on non-leader unit." in caplog.text
+
+    @pytest.mark.parametrize(
+        ("tls_enabled", "expected_port"),
+        [(False, 80), (True, 443)],
+    )
+    def test_sync_routes_submits_full_public_contract(
+        self,
+        tls_enabled: bool,
+        expected_port: int,
+        mocked_requirer: MagicMock,
+        public_route_integration: PublicRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.tls_enabled = tls_enabled
+
+        public_route_integration.sync_routes()
+
+        mocked_requirer.submit_config.assert_called_once()
+        config: IstioIngressRouteConfig = mocked_requirer.submit_config.call_args.args[0]
+        assert config.model == "test-model"
+        assert len(config.listeners) == 1
+        assert config.listeners[0].port == expected_port
+        assert config.listeners[0].protocol == ProtocolType.HTTP
+        assert config.grpc_routes == []
+
+        expected_matchers = {
+            (HTTPPathMatchType.Exact, "/"),
+            (HTTPPathMatchType.RegularExpression, r"^/\+.*$"),
+            (HTTPPathMatchType.PathPrefix, "/api/v2"),
+            (HTTPPathMatchType.PathPrefix, "/api/1.0"),
+            (HTTPPathMatchType.PathPrefix, "/api/1.1"),
+            (HTTPPathMatchType.PathPrefix, "/assets"),
+            (HTTPPathMatchType.PathPrefix, "/combo"),
+            (HTTPPathMatchType.PathPrefix, "/saml"),
+            (HTTPPathMatchType.PathPrefix, "/token"),
+            (HTTPPathMatchType.PathPrefix, "/confirm-account"),
+            (HTTPPathMatchType.PathPrefix, "/openid"),
+            (HTTPPathMatchType.PathPrefix, "/consumer"),
+            (HTTPPathMatchType.PathPrefix, "/verify"),
+            (HTTPPathMatchType.PathPrefix, "/delete"),
+            (HTTPPathMatchType.PathPrefix, "/invalidate-email"),
+            (HTTPPathMatchType.PathPrefix, "/terms"),
+            (HTTPPathMatchType.PathPrefix, "/privacy"),
+            (HTTPPathMatchType.Exact, "/two_factor_auth"),
+            (HTTPPathMatchType.Exact, "/set_language"),
+            (HTTPPathMatchType.Exact, "/logout/"),
+            (HTTPPathMatchType.Exact, "/login_by_token"),
+            (HTTPPathMatchType.Exact, "/sync_2fa"),
+            (HTTPPathMatchType.Exact, "/activity"),
+            (HTTPPathMatchType.Exact, "/ssh-keys"),
+            (HTTPPathMatchType.Exact, "/robots.txt"),
+            (HTTPPathMatchType.Exact, "/one-redirect"),
+            (HTTPPathMatchType.RegularExpression, "^/[A-Za-z0-9]{16}(/.*)?$"),
+            (
+                HTTPPathMatchType.RegularExpression,
+                "^/device-(list|addition|removal/.*|rename/.*|print/.*|generate/.*|verify)$",
+            ),
+            (HTTPPathMatchType.RegularExpression, "^/[A-Za-z_]+/\\+openid$"),
+        }
+
+        actual_matchers: set[tuple[HTTPPathMatchType, str]] = set()
+        for route in config.http_routes:
+            assert route.listener == config.listeners[0]
+            assert route.backends == [BackendRef(service="ubuntu-sso", port=8000)]
+            assert not route.filters
+            assert route.matches is not None
+            assert len(route.matches) == 1
+            path_match = route.matches[0].path
+            assert path_match is not None
+            assert path_match.value not in {"/admin", "/preflight"}
+            actual_matchers.add((path_match.type, path_match.value))
+
+        assert actual_matchers == expected_matchers
+
+
+class TestInternalRouteIntegration:
+    @pytest.fixture
+    def mocked_requirer(self) -> MagicMock:
+        requirer = MagicMock()
+        requirer.is_ready.return_value = False
+        requirer.external_host = ""
+        requirer.tls_enabled = False
+        return requirer
+
+    @pytest.fixture
+    def mocked_model(self) -> MagicMock:
+        model = MagicMock()
+        model.name = "test-model"
+        model.app.name = "ubuntu-sso"
+        return model
+
+    @pytest.fixture
+    def mocked_unit(self) -> MagicMock:
+        unit = MagicMock()
+        unit.is_leader.return_value = True
+        return unit
+
+    @pytest.fixture
+    def internal_route_integration(
+        self,
+        mocked_requirer: MagicMock,
+        mocked_model: MagicMock,
+        mocked_unit: MagicMock,
+    ) -> InternalRouteIntegration:
+        return InternalRouteIntegration(mocked_requirer, mocked_model, mocked_unit)
+
+    def test_to_service_configs_when_not_ready(
+        self,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        assert internal_route_integration.to_service_configs() == {"admin_hostnames": []}
+
+    def test_to_service_configs_when_ready(
+        self,
+        mocked_requirer: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.external_host = "admin.sso.internal"
+
+        assert internal_route_integration.to_service_configs() == {
+            "admin_hostnames": ["admin.sso.internal"],
+        }
+
+    def test_sync_routes_submits_admin_and_assets_only(
+        self,
+        mocked_requirer: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_requirer.tls_enabled = True
+
+        internal_route_integration.sync_routes()
+
+        mocked_requirer.submit_config.assert_called_once()
+        config: IstioIngressRouteConfig = mocked_requirer.submit_config.call_args.args[0]
+        assert config.listeners[0].port == 443
+        assert len(config.http_routes) == 2
+
+        matchers = set()
+        for route in config.http_routes:
+            assert route.backends == [BackendRef(service="ubuntu-sso", port=8000)]
+            assert route.matches is not None
+            assert len(route.matches) == 1
+            path_match = route.matches[0].path
+            assert path_match is not None
+            matchers.add((path_match.type, path_match.value))
+
+        assert matchers == {
+            (HTTPPathMatchType.PathPrefix, "/admin"),
+            (HTTPPathMatchType.PathPrefix, "/assets"),
+        }
+
+    def test_sync_routes_when_non_leader(
+        self,
+        mocked_requirer: MagicMock,
+        mocked_unit: MagicMock,
+        internal_route_integration: InternalRouteIntegration,
+    ) -> None:
+        mocked_requirer.is_ready.return_value = True
+        mocked_unit.is_leader.return_value = False
+
+        internal_route_integration.sync_routes()
+        mocked_requirer.submit_config.assert_not_called()
+
+
+class TestPublicEndpointIntegration:
+    @pytest.fixture
+    def mocked_ingress(self) -> MagicMock:
+        ingress = MagicMock()
+        ingress.is_related = False
+        ingress.to_service_configs.return_value = {"hostnames": ["svc.cluster.local"]}
+        ingress.to_env_vars.return_value = {"SSO_ROOT_URL": "http://svc.cluster.local:8000"}
+        return ingress
+
+    @pytest.fixture
+    def mocked_route(self) -> MagicMock:
+        route = MagicMock()
+        route.is_related = False
+        route.to_service_configs.return_value = {
+            "hostnames": ["svc.cluster.local", "sso.example.com"]
+        }
+        route.to_env_vars.return_value = {"SSO_ROOT_URL": "https://sso.example.com"}
+        return route
+
+    def test_uses_route_when_only_route_is_related(
+        self, mocked_ingress: MagicMock, mocked_route: MagicMock
+    ) -> None:
+        mocked_route.is_related = True
+        facade = PublicEndpointIntegration(mocked_ingress, mocked_route)
+
+        assert not facade.is_conflicted
+        assert facade.to_service_configs() == {
+            "hostnames": ["svc.cluster.local", "sso.example.com"]
+        }
+        assert facade.to_env_vars() == {"SSO_ROOT_URL": "https://sso.example.com"}
+
+        facade.sync_routes()
+        mocked_route.sync_routes.assert_called_once()
+
+    def test_skips_sync_when_conflicted(
+        self, mocked_ingress: MagicMock, mocked_route: MagicMock
+    ) -> None:
+        mocked_ingress.is_related = True
+        mocked_route.is_related = True
+        facade = PublicEndpointIntegration(mocked_ingress, mocked_route)
+
+        assert facade.is_conflicted
+        facade.sync_routes()
+        mocked_route.sync_routes.assert_not_called()
+
+
+class TestInternalEndpointIntegration:
+    @pytest.fixture
+    def mocked_ingress(self) -> MagicMock:
+        ingress = MagicMock()
+        ingress.is_related = False
+        ingress.to_service_configs.return_value = {"admin_hostnames": ["ingress-admin.test"]}
+        return ingress
+
+    @pytest.fixture
+    def mocked_route(self) -> MagicMock:
+        route = MagicMock()
+        route.is_related = False
+        route.to_service_configs.return_value = {"admin_hostnames": ["admin.sso.internal"]}
+        return route
+
+    def test_uses_route_when_only_route_is_related(
+        self, mocked_ingress: MagicMock, mocked_route: MagicMock
+    ) -> None:
+        mocked_route.is_related = True
+        facade = InternalEndpointIntegration(mocked_ingress, mocked_route)
+
+        assert not facade.is_conflicted
+        assert facade.to_service_configs() == {"admin_hostnames": ["admin.sso.internal"]}
+
+        facade.sync_routes()
+        mocked_route.sync_routes.assert_called_once()
+
+    def test_clears_hostnames_and_skips_sync_when_conflicted(
+        self,
+        mocked_ingress: MagicMock,
+        mocked_route: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        mocked_ingress.is_related = True
+        mocked_route.is_related = True
+        facade = InternalEndpointIntegration(mocked_ingress, mocked_route)
+
+        assert facade.is_conflicted
+        assert facade.to_service_configs() == {"admin_hostnames": []}
+
+        with caplog.at_level(logging.WARNING):
+            facade.sync_routes()
+
+        mocked_route.sync_routes.assert_not_called()
+        assert "mutually exclusive" in caplog.text
