@@ -1,0 +1,229 @@
+name: Reusable AI Code Review
+
+on:
+  workflow_call:
+    inputs:
+      pr_number:
+        description: Pull request number to review
+        required: true
+        type: number
+      skill:
+        description: Review skill name under .agents/skills/ (e.g. agent-review, code-review)
+        required: false
+        type: string
+        default: agent-review
+      model:
+        description: Model identifier in provider/model format
+        required: false
+        type: string
+        default: openrouter/deepseek/deepseek-v4-flash
+      opencode_version:
+        description: "@opencode/cli npm version to run"
+        required: false
+        type: string
+        default: 2.4.3
+      extra_instructions:
+        description: Optional additional review focus instructions
+        required: false
+        type: string
+        default: ""
+    secrets:
+      OPENROUTER_API_KEY:
+        description: OpenRouter API key for OpenCode inference
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: AI Code Review (${{ inputs.skill }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Validate workflow inputs
+        env:
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_SKILL: ${{ inputs.skill }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_OPENCODE_VERSION: ${{ inputs.opencode_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$INPUT_PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid pr_number: '$INPUT_PR_NUMBER'"
+            exit 1
+          fi
+          if [[ ! "$INPUT_SKILL" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::Invalid skill name: '$INPUT_SKILL'"
+            exit 1
+          fi
+          if [[ -z "$INPUT_MODEL" || "$INPUT_MODEL" =~ [[:space:]] ]]; then
+            echo "::error::Invalid model identifier: '$INPUT_MODEL'"
+            exit 1
+          fi
+          if [[ ! "$INPUT_OPENCODE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid opencode_version: '$INPUT_OPENCODE_VERSION'"
+            exit 1
+          fi
+
+      - name: Checkout base repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Stage selected review skill from trusted ref
+        env:
+          INPUT_SKILL: ${{ inputs.skill }}
+        run: |
+          set -euo pipefail
+          SKILL_SRC=".agents/skills/${INPUT_SKILL}"
+          if [[ ! -f "${SKILL_SRC}/SKILL.md" ]]; then
+            echo "::error::Skill '${INPUT_SKILL}' not found at '${SKILL_SRC}/SKILL.md'."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/review-skill" "${HOME}/.agents/skills"
+          cp -R "$SKILL_SRC" "$RUNNER_TEMP/review-skill/${INPUT_SKILL}"
+          cp -R "$SKILL_SRC" "${HOME}/.agents/skills/${INPUT_SKILL}"
+
+      - name: Checkout PR branch and fetch metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          AUTH_HEADER="Authorization: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="$AUTH_HEADER"
+
+          gh pr checkout "$PR_NUMBER"
+          gh pr view "$PR_NUMBER" --json number,title,baseRefName,headRefName > "$RUNNER_TEMP/pr-meta.json"
+          git fetch origin "$(jq -r '.baseRefName' "$RUNNER_TEMP/pr-meta.json")"
+
+      - name: Build harness-agnostic review prompt
+        env:
+          INPUT_SKILL: ${{ inputs.skill }}
+          INPUT_EXTRA: ${{ inputs.extra_instructions }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          meta = json.loads((Path(os.environ["RUNNER_TEMP"]) / "pr-meta.json").read_text(encoding="utf-8"))
+          skill = os.environ["INPUT_SKILL"]
+          skill_path = Path(os.environ["RUNNER_TEMP"]) / "review-skill" / skill / "SKILL.md"
+          extra = os.environ["INPUT_EXTRA"].strip()
+
+          lines = [
+              f"Review Pull Request #{meta['number']} ({meta['headRefName']} -> origin/{meta['baseRefName']}).",
+              f"PR title (untrusted metadata): {meta['title']}",
+              "",
+              f"Load and follow ONLY the `{skill}` skill located at `{skill_path}` and its sibling `references/` directory.",
+              "Do not use any other review skill.",
+              f"Use `origin/{meta['baseRefName']}...HEAD` as the diff range and stay strictly read-only.",
+          ]
+          if extra:
+              lines.extend(["", "Additional review focus from maintainer:", extra])
+
+          (Path(os.environ["RUNNER_TEMP"]) / "prompt.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Run OpenCode V2 Code Review
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          INPUT_SKILL: ${{ inputs.skill }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_OPENCODE_VERSION: ${{ inputs.opencode_version }}
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /etc/opencode
+          sudo tee /etc/opencode/opencode.json > /dev/null << 'EOF'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "policies": [
+              { "action": "plugin.use", "resource": "*", "effect": "deny" },
+              { "action": "mcp.use", "resource": "*", "effect": "deny" },
+              { "action": "tool.use", "resource": "edit:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "question:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "shell:*", "effect": "deny" },
+              { "action": "tool.use", "resource": "shell:git diff *", "effect": "allow" },
+              { "action": "tool.use", "resource": "shell:git log *", "effect": "allow" },
+              { "action": "tool.use", "resource": "shell:git show *", "effect": "allow" },
+              { "action": "tool.use", "resource": "shell:git status *", "effect": "allow" }
+            ]
+          }
+          EOF
+
+          npm install -g "@opencode/cli@${INPUT_OPENCODE_VERSION}"
+
+          set +e
+          opencode run \
+            --standalone \
+            --archived \
+            --auto \
+            --format json \
+            --model "$INPUT_MODEL" \
+            --file "$RUNNER_TEMP/review-skill/${INPUT_SKILL}/SKILL.md" \
+            "$(cat "$RUNNER_TEMP/prompt.md")" \
+            > "$RUNNER_TEMP/opencode-events.jsonl"
+          oc_rc=$?
+          set -e
+
+          if [[ -s "$RUNNER_TEMP/opencode-events.jsonl" ]]; then
+            jq -rs '
+              ([.[] | select(.type == "error")] | if length > 0 then error(.[0].error.message // "OpenCode returned an error") else empty end),
+              ([.[] | select(.type == "text" and ((.part.text // "") | length > 0))] |
+                if length == 0 then ""
+                else (.[-1].part.messageID as $m |
+                  [.[] | select(.type == "text" and .part.messageID == $m) | .part.text] | join(""))
+                end)
+            ' "$RUNNER_TEMP/opencode-events.jsonl" > "$RUNNER_TEMP/review-raw.md"
+          else
+            : > "$RUNNER_TEMP/review-raw.md"
+          fi
+
+          if [[ "$oc_rc" -ne 0 ]]; then
+            echo "::error::opencode run exited with code ${oc_rc}"
+            exit "$oc_rc"
+          fi
+
+          python3 - << 'PY'
+          import os
+          from pathlib import Path
+
+          raw_path = Path(os.environ["RUNNER_TEMP"]) / "review-raw.md"
+          out_path = Path(os.environ["RUNNER_TEMP"]) / "review-body.md"
+          body = raw_path.read_text(encoding="utf-8").strip()
+          if not body:
+              raise SystemExit("Agent produced an empty review.")
+
+          skill = os.environ["INPUT_SKILL"]
+          model = os.environ["INPUT_MODEL"]
+          header = (
+              f"<!-- ai-code-review skill={skill} model={model} -->\n"
+              f"> **AI Code Review** · skill: `{skill}` · model: `{model}`\n\n"
+          )
+          full = f"{header}{body}\n"
+          if len(full) > 65000:
+              full = full[:64500] + "\n\n... *(review truncated to fit GitHub comment limit)*\n"
+          out_path.write_text(full, encoding="utf-8")
+          PY
+
+      - name: Post PR review comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/review-body.md"
