@@ -99,7 +99,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJson(needs.check.outputs.platforms) }}
-    uses: canonical/identity-team/.github/workflows/_charm-build.yaml@3bb917ddb9822cb50a4b51445881c347f9da9443 # v1.23.1
+    uses: canonical/identity-team/.github/workflows/_charm-build.yaml@4d022e894bfadee17a1ffe3baef6b9ca5cbb851b # v1.24.0
     with:
       use-charmcraftcache: ${{ inputs.use-charmcraftcache || false }}
       architecture: ${{ matrix.platform.architecture }}
@@ -111,7 +111,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJson(needs.check.outputs.platforms) }}
-    uses: canonical/identity-team/.github/workflows/_secscan.yaml@3bb917ddb9822cb50a4b51445881c347f9da9443 # v1.23.1
+    uses: canonical/identity-team/.github/workflows/_secscan.yaml@4d022e894bfadee17a1ffe3baef6b9ca5cbb851b # v1.24.0
     with:
       artifacts-format: charm
       artifacts-key: ${{ github.sha }}-build-${{ matrix.platform.base }}-${{ matrix.platform.architecture }}
