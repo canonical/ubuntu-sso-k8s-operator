@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.2](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.3.1...v1.3.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** update dependency lightkube to v1.0.2 ([7017fe0](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/7017fe08e682ceb461221841ef6738213c674f1e))
+* **deps:** update dependency lightkube to v1.0.2 ([94af16b](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/94af16b948530c3e4fc16e3a4a372a5d0dcbd3f2))
+* **deps:** update dependency ops to v3.10.0 ([4951d68](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/4951d681d1dc6a921975c87225bdf2b783fcb3ef))
+* **deps:** update dependency ops to v3.10.0 ([dd82bcf](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/dd82bcf2cf9cc5fbbe959da78330c02801d83052))
+* **deps:** update dependency ops to v3.10.1 ([76127de](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/76127de499344c8195ef2241299e5a5242fbca91))
+* **deps:** update dependency ops to v3.10.1 ([1d552ca](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/1d552caad6b8e684102f0d5323b9c07dd5695c9e))
+* **deps:** update dependency ops to v3.8.3 ([4152b21](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/4152b214b86f3437634df1146cab6b920a211f00))
+* **deps:** update dependency ops to v3.8.3 ([a20e81f](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/a20e81ff3226ea69e8fbea308c0d18030287ea5c))
+* **deps:** update dependency ops to v3.9.0 ([24f5167](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/24f5167be0cc6763d4294beb0ed5f5e642155349))
+* **deps:** update dependency ops to v3.9.0 ([9d692a7](https://github.com/canonical/ubuntu-sso-k8s-operator/commit/9d692a79b7a22a5e32dffcad526a7e42d20662ae))
+
 ## [1.3.1](https://github.com/canonical/ubuntu-sso-k8s-operator/compare/v1.3.0...v1.3.1) (2026-09-30)
 
 
