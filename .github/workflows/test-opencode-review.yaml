@@ -1,0 +1,35 @@
+name: Test OpenCode V2 Review on PR 248
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  review-agent-review:
+    name: Test agent-review on PR 248
+    uses: ./.github/workflows/_ai-code-review.yaml
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    with:
+      pr_number: 248
+      skill: agent-review
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_CI_KEY }}
+
+  review-code-review:
+    name: Test code-review on PR 248
+    uses: ./.github/workflows/_ai-code-review.yaml
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    with:
+      pr_number: 248
+      skill: code-review
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_CI_KEY }}
