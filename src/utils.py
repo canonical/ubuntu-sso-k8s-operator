@@ -18,8 +18,10 @@ from constants import (
     CACHE_INTEGRATION_NAME,
     DATABASE_INTEGRATION_NAME,
     INTERNAL_INGRESS_INTEGRATION_NAME,
+    INTERNAL_ROUTE_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_INGRESS_INTEGRATION_NAME,
+    PUBLIC_ROUTE_INTEGRATION_NAME,
     WORKLOAD_CONTAINER,
 )
 
@@ -59,7 +61,28 @@ peer_integration_exists = integration_existence(PEER_INTEGRATION_NAME)
 database_integration_exists = integration_existence(DATABASE_INTEGRATION_NAME)
 cache_integration_exists = integration_existence(CACHE_INTEGRATION_NAME)
 public_ingress_integration_exists = integration_existence(PUBLIC_INGRESS_INTEGRATION_NAME)
+public_route_integration_exists = integration_existence(PUBLIC_ROUTE_INTEGRATION_NAME)
 internal_ingress_integration_exists = integration_existence(INTERNAL_INGRESS_INTEGRATION_NAME)
+internal_route_integration_exists = integration_existence(INTERNAL_ROUTE_INTEGRATION_NAME)
+
+
+def public_endpoint_integration_exists(charm: CharmBase) -> bool:
+    """Return whether either public-ingress or public-route is integrated."""
+    return public_ingress_integration_exists(charm) or public_route_integration_exists(charm)
+
+
+def no_conflicting_public_ingress(charm: CharmBase) -> bool:
+    """Return True unless both public-ingress and public-route are integrated."""
+    return not (
+        public_ingress_integration_exists(charm) and public_route_integration_exists(charm)
+    )
+
+
+def no_conflicting_internal_ingress(charm: CharmBase) -> bool:
+    """Return True unless both internal-ingress and internal-route are integrated."""
+    return not (
+        internal_ingress_integration_exists(charm) and internal_route_integration_exists(charm)
+    )
 
 
 def container_connectivity(charm: CharmBase) -> bool:
@@ -116,6 +139,7 @@ NOOP_CONDITIONS: tuple[Condition, ...] = (
     cache_resource_is_created,
     secrets_is_ready,
     charm_config_is_valid,
+    no_conflicting_public_ingress,
 )
 
 # Condition failure causes early return with corresponding event deferred

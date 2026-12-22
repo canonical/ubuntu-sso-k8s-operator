@@ -7,6 +7,18 @@ from dataclasses import dataclass
 from typing import Any, KeysView, TypeAlias
 from urllib.parse import quote, urlparse
 
+from charmlibs.interfaces.istio_ingress_route import (
+    BackendRef,
+    HTTPPathMatch,
+    HTTPPathMatchType,
+    HTTPRoute,
+    HTTPRouteMatch,
+    IstioIngressRouteConfig,
+    IstioIngressRouteRequirer,
+    Listener,
+    ProtocolType,
+    UnauthorizedError,
+)
 from charms.data_platform_libs.v0.data_interfaces import DatabaseRequires
 from charms.traefik_k8s.v2.ingress import IngressPerAppRequirer
 from dpcharmlibs.interfaces import ResourceRequirerEventHandler, ValkeyResponseModel
@@ -15,7 +27,7 @@ from dpcharmlibs.interfaces.errors import (
     SecretError,
     SecretsUnavailableError,
 )
-from ops import Model, ModelError
+from ops import Model, ModelError, Unit
 from pydantic import ValidationError
 from typing_extensions import Self
 
@@ -151,10 +163,56 @@ class DatabaseConfig:
         )
 
 
+_PUBLIC_ROUTE_SPECS: tuple[tuple[str, HTTPPathMatchType, str], ...] = (
+    ("root", HTTPPathMatchType.Exact, "/"),
+    ("plus", HTTPPathMatchType.RegularExpression, r"^/\+.*$"),
+    ("api-v2", HTTPPathMatchType.PathPrefix, "/api/v2"),
+    ("api-1-0", HTTPPathMatchType.PathPrefix, "/api/1.0"),
+    ("api-1-1", HTTPPathMatchType.PathPrefix, "/api/1.1"),
+    ("assets", HTTPPathMatchType.PathPrefix, "/assets"),
+    ("combo", HTTPPathMatchType.PathPrefix, "/combo"),
+    ("saml", HTTPPathMatchType.PathPrefix, "/saml"),
+    ("token", HTTPPathMatchType.PathPrefix, "/token"),
+    ("confirm-account", HTTPPathMatchType.PathPrefix, "/confirm-account"),
+    ("openid", HTTPPathMatchType.PathPrefix, "/openid"),
+    ("consumer", HTTPPathMatchType.PathPrefix, "/consumer"),
+    ("verify", HTTPPathMatchType.PathPrefix, "/verify"),
+    ("delete", HTTPPathMatchType.PathPrefix, "/delete"),
+    ("invalidate-email", HTTPPathMatchType.PathPrefix, "/invalidate-email"),
+    ("terms", HTTPPathMatchType.PathPrefix, "/terms"),
+    ("privacy", HTTPPathMatchType.PathPrefix, "/privacy"),
+    ("two-factor-auth", HTTPPathMatchType.Exact, "/two_factor_auth"),
+    ("set-language", HTTPPathMatchType.Exact, "/set_language"),
+    ("logout", HTTPPathMatchType.Exact, "/logout/"),
+    ("login-by-token", HTTPPathMatchType.Exact, "/login_by_token"),
+    ("sync-2fa", HTTPPathMatchType.Exact, "/sync_2fa"),
+    ("activity", HTTPPathMatchType.Exact, "/activity"),
+    ("ssh-keys", HTTPPathMatchType.Exact, "/ssh-keys"),
+    ("robots", HTTPPathMatchType.Exact, "/robots.txt"),
+    ("one-redirect", HTTPPathMatchType.Exact, "/one-redirect"),
+    ("tx-token", HTTPPathMatchType.RegularExpression, "^/[A-Za-z0-9]{16}(/.*)?$"),
+    (
+        "device",
+        HTTPPathMatchType.RegularExpression,
+        "^/device-(list|addition|removal/.*|rename/.*|print/.*|generate/.*|verify)$",
+    ),
+    ("lang-openid", HTTPPathMatchType.RegularExpression, "^/[A-Za-z_]+/\\+openid$"),
+)
+
+_INTERNAL_ROUTE_SPECS: tuple[tuple[str, HTTPPathMatchType, str], ...] = (
+    ("admin", HTTPPathMatchType.PathPrefix, "/admin"),
+    ("assets", HTTPPathMatchType.PathPrefix, "/assets"),
+)
+
+
 class PublicIngressIntegration:
     def __init__(self, requirer: IngressPerAppRequirer) -> None:
         self.ingress_requirer = requirer
         self._charm = requirer.charm
+
+    @property
+    def is_related(self) -> bool:
+        return bool(self.ingress_requirer.relations)
 
     @property
     def url(self) -> str:
@@ -193,6 +251,10 @@ class InternalIngressIntegration:
         self._charm = requirer.charm
 
     @property
+    def is_related(self) -> bool:
+        return bool(self.ingress_requirer.relations)
+
+    @property
     def url(self) -> str:
         return self.ingress_requirer.url if self.ingress_requirer.is_ready() else ""
 
@@ -207,6 +269,194 @@ class InternalIngressIntegration:
         return {
             "admin_hostnames": admin_hostnames,
         }
+
+
+class _IstioRouteIntegration:
+    """Base adapter encapsulating an IstioIngressRouteRequirer endpoint."""
+
+    _route_specs: tuple[tuple[str, HTTPPathMatchType, str], ...]
+
+    def __init__(
+        self,
+        requirer: IstioIngressRouteRequirer,
+        model: Model,
+        unit: Unit,
+    ) -> None:
+        self._requirer = requirer
+        self._model = model
+        self._unit = unit
+
+    @property
+    def is_related(self) -> bool:
+        """Whether the istio_ingress_route relation exists."""
+        return self._requirer.is_ready()
+
+    @property
+    def url(self) -> str:
+        """External ingress URL if available, otherwise empty string."""
+        if not self._requirer.is_ready() or not (host := self._requirer.external_host):
+            return ""
+        scheme = "https" if self._requirer.tls_enabled else "http"
+        return f"{scheme}://{host}"
+
+    def _build_config(self) -> IstioIngressRouteConfig:
+        """Build an IstioIngressRouteConfig from the adapter's route specifications."""
+        port = 443 if self._requirer.tls_enabled else 80
+        listener = Listener(port=port, protocol=ProtocolType.HTTP)
+        backend = BackendRef(service=self._model.app.name, port=UBUNTU_SSO_SERVER_HTTP_PORT)
+        http_routes = [
+            HTTPRoute(
+                name=name,
+                listener=listener,
+                matches=[HTTPRouteMatch(path=HTTPPathMatch(type=match_type, value=path))],
+                backends=[backend],
+            )
+            for name, match_type, path in self._route_specs
+        ]
+        return IstioIngressRouteConfig(
+            model=self._model.name,
+            listeners=[listener],
+            http_routes=http_routes,
+        )
+
+    def sync_routes(self) -> None:
+        """Submit the Istio route configuration to the provider on the leader unit."""
+        if not self._requirer.is_ready() or not self._unit.is_leader():
+            return
+
+        config = self._build_config()
+        try:
+            self._requirer.submit_config(config)
+        except UnauthorizedError:
+            logger.debug("Skipping route submission on non-leader unit.")
+
+
+class PublicRouteIntegration(_IstioRouteIntegration):
+    """Adapter for the public-route istio_ingress_route integration."""
+
+    _route_specs = _PUBLIC_ROUTE_SPECS
+
+    def to_service_configs(self) -> ServiceConfigs:
+        """Return hostnames including cluster-local and public gateway hostname."""
+        hostnames = [f"{self._model.app.name}.{self._model.name}.svc.cluster.local"]
+
+        if url := self.url:
+            parsed_url = urlparse(url)
+            if hostname := parsed_url.hostname:
+                hostnames.append(hostname)
+
+        return {
+            "hostnames": hostnames,
+        }
+
+    def to_env_vars(self) -> EnvVars:
+        """Return SSO_ROOT_URL derived from external_host or cluster-local fallback."""
+        if not (url := self.url):
+            return {
+                "SSO_ROOT_URL": (
+                    f"http://{self._model.app.name}.{self._model.name}.svc.cluster.local:"
+                    f"{UBUNTU_SSO_SERVER_HTTP_PORT}"
+                ),
+            }
+
+        parsed_url = urlparse(url)
+        return {
+            "SSO_ROOT_URL": f"{parsed_url.scheme}://{parsed_url.netloc}",
+        }
+
+
+class InternalRouteIntegration(_IstioRouteIntegration):
+    """Adapter for the internal-route istio_ingress_route integration."""
+
+    _route_specs = _INTERNAL_ROUTE_SPECS
+
+    def to_service_configs(self) -> ServiceConfigs:
+        """Return admin_hostnames derived from internal gateway external_host."""
+        admin_hostnames: list[str] = []
+
+        if url := self.url:
+            parsed_url = urlparse(url)
+            if hostname := parsed_url.hostname:
+                admin_hostnames.append(hostname)
+
+        return {
+            "admin_hostnames": admin_hostnames,
+        }
+
+
+class PublicEndpointIntegration:
+    """Facade selecting the active public ingress adapter."""
+
+    def __init__(
+        self,
+        ingress: PublicIngressIntegration,
+        route: PublicRouteIntegration,
+    ) -> None:
+        self._ingress = ingress
+        self._route = route
+
+    @property
+    def is_conflicted(self) -> bool:
+        """Whether both public-ingress and public-route are related."""
+        return self._ingress.is_related and self._route.is_related
+
+    @property
+    def _active(self) -> PublicIngressIntegration | PublicRouteIntegration:
+        if self._route.is_related and not self._ingress.is_related:
+            return self._route
+        return self._ingress
+
+    def to_service_configs(self) -> ServiceConfigs:
+        """Return hostnames from the active public ingress integration."""
+        return self._active.to_service_configs()
+
+    def to_env_vars(self) -> EnvVars:
+        """Return SSO_ROOT_URL from the active public ingress integration."""
+        return self._active.to_env_vars()
+
+    def sync_routes(self) -> None:
+        """Submit public-route configuration when public-route is exclusively active."""
+        if self.is_conflicted or not self._route.is_related:
+            return
+        self._route.sync_routes()
+
+
+class InternalEndpointIntegration:
+    """Facade selecting the active internal ingress adapter."""
+
+    def __init__(
+        self,
+        ingress: InternalIngressIntegration,
+        route: InternalRouteIntegration,
+    ) -> None:
+        self._ingress = ingress
+        self._route = route
+
+    @property
+    def is_conflicted(self) -> bool:
+        """Whether both internal-ingress and internal-route are related."""
+        return self._ingress.is_related and self._route.is_related
+
+    def to_service_configs(self) -> ServiceConfigs:
+        """Return admin_hostnames from the active internal ingress integration."""
+        if self.is_conflicted:
+            return {"admin_hostnames": []}
+
+        if self._route.is_related:
+            return self._route.to_service_configs()
+
+        return self._ingress.to_service_configs()
+
+    def sync_routes(self) -> None:
+        """Submit internal-route configuration when internal-route is exclusively active."""
+        if self.is_conflicted:
+            logger.warning(
+                "Skipping internal-route sync: internal-ingress and internal-route are mutually exclusive."
+            )
+            return
+        if not self._route.is_related:
+            return
+        self._route.sync_routes()
 
 
 @dataclass(frozen=True, slots=True)

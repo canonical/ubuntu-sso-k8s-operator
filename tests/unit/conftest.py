@@ -122,6 +122,26 @@ def internal_ingress_integration() -> testing.Relation:
 
 
 @pytest.fixture
+def public_route_integration() -> testing.Relation:
+    return testing.Relation(
+        endpoint="public-route",
+        interface="istio_ingress_route",
+        remote_app_name="istio-ingress-public",
+        remote_app_data={"external_host": "sso.example.com", "tls_enabled": "True"},
+    )
+
+
+@pytest.fixture
+def internal_route_integration() -> testing.Relation:
+    return testing.Relation(
+        endpoint="internal-route",
+        interface="istio_ingress_route",
+        remote_app_name="istio-ingress-admin",
+        remote_app_data={"external_host": "admin.sso.internal", "tls_enabled": "True"},
+    )
+
+
+@pytest.fixture
 def cache_secret() -> testing.Secret:
     return testing.Secret(
         {"username": "sso_user", "password": "sso_password"},

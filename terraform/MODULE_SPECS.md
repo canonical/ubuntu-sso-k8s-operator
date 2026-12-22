@@ -8,7 +8,7 @@ charm using the Juju Terraform provider.
 
 | Name | Version |
 |------|---------|
-| <a name="provider_juju"></a> [juju](#provider\_juju) | 2.1.1 |
+| <a name="provider_juju"></a> [juju](#provider\_juju) | 2.4.1 |
 ---
 ## Requirements
 

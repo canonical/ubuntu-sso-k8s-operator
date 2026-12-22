@@ -7,6 +7,7 @@ version = "0.0.0"
 description = "Ubuntu SSO Charmed Operator on Kubernetes"
 requires-python = ">=3.12"
 dependencies = [
+    "charmlibs-interfaces-istio-ingress-route>=1.0.2,<2",
     "cosl>=0.0.26",
     "dpcharmlibs-interfaces==1.2.2",
     "Jinja2==3.1.6",
@@ -144,6 +145,7 @@ module = [
     "lightkube.*",
     "pytest_mock.*",
     "charms.*",
+    "charmlibs.*",
     "github.*",
     "openrouter.*",
     "dpcharmlibs.*",

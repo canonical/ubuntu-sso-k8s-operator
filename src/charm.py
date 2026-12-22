@@ -7,6 +7,7 @@
 import logging
 from typing import Any, Iterable, TypeVar
 
+from charmlibs.interfaces.istio_ingress_route import IstioIngressRouteRequirer
 from charms.data_platform_libs.v0.data_interfaces import (
     DatabaseCreatedEvent,
     DatabaseEndpointsChangedEvent,
@@ -47,6 +48,8 @@ from ops.charm import (
     CharmBase,
     RelationBrokenEvent,
     RelationChangedEvent,
+    RelationEvent,
+    RelationJoinedEvent,
     SecretChangedEvent,
 )
 from ops.main import main
@@ -73,9 +76,11 @@ from constants import (
     DATABASE_INTEGRATION_NAME,
     DATABASE_NAME,
     INTERNAL_INGRESS_INTEGRATION_NAME,
+    INTERNAL_ROUTE_INTEGRATION_NAME,
     LOGGING_INTEGRATION_NAME,
     PEER_INTEGRATION_NAME,
     PUBLIC_INGRESS_INTEGRATION_NAME,
+    PUBLIC_ROUTE_INTEGRATION_NAME,
     UBUNTU_SSO_SERVER_HTTP_PORT,
     WORKLOAD_CONTAINER,
 )
@@ -89,9 +94,13 @@ from exceptions import (
 from integrations import (
     CacheConfig,
     DatabaseConfig,
+    InternalEndpointIntegration,
     InternalIngressIntegration,
+    InternalRouteIntegration,
     PeerData,
+    PublicEndpointIntegration,
     PublicIngressIntegration,
+    PublicRouteIntegration,
 )
 from k8s import KubernetesResourceManager, SyncResourceGroup, SyncSecretsGroup
 from services import PebbleService, WorkloadService
@@ -104,8 +113,10 @@ from utils import (
     database_integration_exists,
     database_resource_is_created,
     migration_is_ready,
+    no_conflicting_internal_ingress,
+    no_conflicting_public_ingress,
     peer_integration_exists,
-    public_ingress_integration_exists,
+    public_endpoint_integration_exists,
     secrets_is_ready,
     utcnow,
 )
@@ -163,7 +174,7 @@ class UbuntuSSOCharm(CharmBase):
             self._on_database_relation_broken,
         )
 
-        # Public ingress integration
+        # Public ingress & Istio route integrations
         self.public_ingress_requirer = IngressPerAppRequirer(
             self,
             relation_name=PUBLIC_INGRESS_INTEGRATION_NAME,
@@ -180,7 +191,26 @@ class UbuntuSSOCharm(CharmBase):
             self._on_public_ingress_revoked,
         )
 
-        # Internal ingress integration
+        self.public_route_requirer = IstioIngressRouteRequirer(
+            self,
+            relation_name=PUBLIC_ROUTE_INTEGRATION_NAME,
+        )
+        self.public_route_integration = PublicRouteIntegration(
+            self.public_route_requirer, self.model, self.unit
+        )
+        self.framework.observe(
+            self.on[PUBLIC_ROUTE_INTEGRATION_NAME].relation_joined,
+            self._on_public_route_joined,
+        )
+        self.framework.observe(
+            self.public_route_requirer.on.ready,
+            self._on_public_route_ready,
+        )
+        self.public_endpoint_integration = PublicEndpointIntegration(
+            self.public_ingress_integration, self.public_route_integration
+        )
+
+        # Internal ingress & Istio route integrations
         self.internal_ingress_requirer = IngressPerAppRequirer(
             self,
             relation_name=INTERNAL_INGRESS_INTEGRATION_NAME,
@@ -197,6 +227,25 @@ class UbuntuSSOCharm(CharmBase):
         self.framework.observe(
             self.internal_ingress_requirer.on.revoked,
             self._on_internal_ingress_revoked,
+        )
+
+        self.internal_route_requirer = IstioIngressRouteRequirer(
+            self,
+            relation_name=INTERNAL_ROUTE_INTEGRATION_NAME,
+        )
+        self.internal_route_integration = InternalRouteIntegration(
+            self.internal_route_requirer, self.model, self.unit
+        )
+        self.framework.observe(
+            self.on[INTERNAL_ROUTE_INTEGRATION_NAME].relation_joined,
+            self._on_internal_route_joined,
+        )
+        self.framework.observe(
+            self.internal_route_requirer.on.ready,
+            self._on_internal_route_ready,
+        )
+        self.internal_endpoint_integration = InternalEndpointIntegration(
+            self.internal_ingress_integration, self.internal_route_integration
         )
 
         # Cache integration
@@ -286,7 +335,7 @@ class UbuntuSSOCharm(CharmBase):
     @property
     def _pebble_layer(self) -> Layer:
         return self._pebble_service.render_pebble_layer(
-            self.public_ingress_integration,
+            self.public_endpoint_integration,
             self.charm_config,
         )
 
@@ -299,8 +348,8 @@ class UbuntuSSOCharm(CharmBase):
                 self.charm_config,
                 database_config,
                 self.django_secret,
-                self.public_ingress_integration,
-                self.internal_ingress_integration,
+                self.public_endpoint_integration,
+                self.internal_endpoint_integration,
                 cache_config,
             ),
             DatabaseCACert.from_sources(database_config),
@@ -360,6 +409,18 @@ class UbuntuSSOCharm(CharmBase):
     def _on_internal_ingress_revoked(self, event: IngressPerAppRevokedEvent) -> None:
         self._holistic_handler(event)
 
+    def _on_public_route_joined(self, event: RelationJoinedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_public_route_ready(self, event: RelationEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_internal_route_joined(self, event: RelationJoinedEvent) -> None:
+        self._holistic_handler(event)
+
+    def _on_internal_route_ready(self, event: RelationEvent) -> None:
+        self._holistic_handler(event)
+
     def _on_cache_relation_updated(self, event: ResourceRequirerEvent) -> None:
         self._holistic_handler(event)
 
@@ -376,10 +437,29 @@ class UbuntuSSOCharm(CharmBase):
         for condition, name in (
             (database_integration_exists, DATABASE_INTEGRATION_NAME),
             (cache_integration_exists, CACHE_INTEGRATION_NAME),
-            (public_ingress_integration_exists, PUBLIC_INGRESS_INTEGRATION_NAME),
+            (
+                public_endpoint_integration_exists,
+                f"{PUBLIC_INGRESS_INTEGRATION_NAME} or {PUBLIC_ROUTE_INTEGRATION_NAME}",
+            ),
         ):
             if not condition(self):
                 event.add_status(BlockedStatus(f"Missing integration {name}"))
+
+        if not no_conflicting_public_ingress(self):
+            event.add_status(
+                BlockedStatus(
+                    f"Conflicting integrations: {PUBLIC_INGRESS_INTEGRATION_NAME} and "
+                    f"{PUBLIC_ROUTE_INTEGRATION_NAME} are mutually exclusive"
+                )
+            )
+
+        if not no_conflicting_internal_ingress(self):
+            event.add_status(
+                BlockedStatus(
+                    f"Conflicting integrations: {INTERNAL_INGRESS_INTEGRATION_NAME} and "
+                    f"{INTERNAL_ROUTE_INTEGRATION_NAME} are mutually exclusive"
+                )
+            )
 
         if not database_resource_is_created(self):
             event.add_status(WaitingStatus("Waiting for database creation"))
@@ -456,6 +536,9 @@ class UbuntuSSOCharm(CharmBase):
         except PebbleServiceError:
             logger.error("Failed to start the service, please check the container logs")
             return
+
+        self.public_endpoint_integration.sync_routes()
+        self.internal_endpoint_integration.sync_routes()
 
         if not self.migration_needed:
             return

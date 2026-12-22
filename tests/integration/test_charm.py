@@ -59,7 +59,8 @@ def test_build_and_deploy(juju: jubilant.Juju, ubuntu_sso_charm: Path, image_yam
     juju.deploy(
         charm=CACHE_CHARM,
         app=CACHE_APP,
-        channel="9/edge",
+        channel="9/stable",
+        base="ubuntu@26.04",
         trust=True,
     )
 

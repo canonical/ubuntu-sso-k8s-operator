@@ -11,7 +11,9 @@ output "requires" {
   value = {
     database         = "database"
     public-ingress   = "public-ingress"
+    public-route     = "public-route"
     internal-ingress = "internal-ingress"
+    internal-route   = "internal-route"
     cache            = "cache"
     logging          = "logging"
   }
